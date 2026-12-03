@@ -1,0 +1,108 @@
+mod commands;
+mod config;
+mod error;
+mod images;
+mod jellyfin;
+mod playback;
+mod platform;
+mod player;
+mod secrets;
+mod state;
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::time::Duration;
+
+use tauri::{Manager, WindowEvent};
+use tokio::sync::{Mutex, RwLock};
+
+use crate::config::Config;
+use crate::player::Player;
+use crate::player::mpv::MpvPlayer;
+use crate::state::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // A second launch focuses the existing (possibly hidden) window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            app.state::<AppState>().quit_when_idle.store(false, SeqCst);
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            let image_cache = app.path().app_cache_dir()?.join("images");
+            let http = reqwest::Client::builder()
+                .user_agent(concat!("JellyRust/", env!("CARGO_PKG_VERSION")))
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(60))
+                .build()?;
+            if commands::tv_mode_requested() {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_fullscreen(true);
+                }
+            }
+            app.manage(AppState {
+                http,
+                config: Mutex::new(Config::load(&config_dir)),
+                config_dir,
+                client: RwLock::new(None),
+                player: MpvPlayer::new(),
+                image_cache,
+                playing: AtomicUsize::new(0),
+                quit_when_idle: AtomicBool::new(false),
+            });
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(images::handle(&app, request).await);
+            });
+        })
+        // Closing the window: keep running (hidden) only while something is
+        // playing, so progress still reaches Jellyfin; otherwise quit fully.
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else { return };
+            let app = window.app_handle().clone();
+            let state = app.state::<AppState>();
+            api.prevent_close();
+            if state.playing.load(SeqCst) > 0 {
+                state.quit_when_idle.store(true, SeqCst);
+                let _ = window.hide();
+            } else {
+                tauri::async_runtime::spawn(async move {
+                    let _ = app.state::<AppState>().player.stop().await;
+                    app.exit(0);
+                });
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::last_server_url,
+            commands::server_info,
+            commands::login,
+            commands::restore_session,
+            commands::logout,
+            commands::get_views,
+            commands::get_library_items,
+            commands::get_home,
+            commands::get_item,
+            commands::get_seasons,
+            commands::get_episodes,
+            commands::get_series_next_up,
+            commands::get_similar,
+            commands::search,
+            commands::set_fullscreen,
+            commands::mark_played,
+            commands::reset_progress,
+            commands::hide_from_next_up,
+            commands::play_item,
+            commands::stop_playback,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

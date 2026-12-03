@@ -1,0 +1,279 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import Row from "../components/Row.svelte";
+  import { api, errorText } from "../lib/api";
+  import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
+  import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
+  import type { BaseItem, MediaStream } from "../lib/types";
+  import { data } from "../lib/ui.svelte";
+
+  let { id, onplay, onopen }: {
+    id: string;
+    onplay: (item: BaseItem) => void;
+    onopen: (item: BaseItem) => void;
+  } = $props();
+
+  let item = $state<BaseItem | null>(null);
+  let error = $state<string | null>(null);
+  let seasons = $state<BaseItem[]>([]);
+  let seasonId = $state<string | null>(null);
+  let episodes = $state<BaseItem[]>([]);
+  let nextUp = $state<BaseItem | null>(null);
+  let similar = $state<BaseItem[]>([]);
+  let current = ""; // id being loaded; drops stale responses
+
+  async function load(itemId: string, soft: boolean) {
+    current = itemId;
+    if (!soft) {
+      item = null;
+      seasons = [];
+      seasonId = null;
+      episodes = [];
+      nextUp = null;
+      similar = [];
+    }
+    error = null;
+    try {
+      const it = await api.item(itemId);
+      if (current !== itemId) return;
+      item = it;
+      if (!soft) api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});
+      if (it.type === "Series") {
+        const [ss, nu] = await Promise.all([api.seasons(itemId), api.seriesNextUp(itemId)]);
+        if (current !== itemId) return;
+        seasons = ss;
+        nextUp = nu;
+        selectSeason(soft && seasonId ? seasonId : (nu?.seasonId ?? ss[0]?.id ?? null));
+      }
+    } catch (e) {
+      if (current === itemId) error = errorText(e);
+    }
+  }
+
+  async function selectSeason(sid: string | null) {
+    seasonId = sid;
+    if (!sid || !item) return;
+    const seriesId = item.id;
+    try {
+      const eps = await api.episodes(seriesId, sid);
+      if (seasonId === sid && current === seriesId) episodes = eps;
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  // Reload on navigation; refresh in place when playback stops (resume points).
+  $effect(() => {
+    const itemId = id;
+    untrack(() => load(itemId, false));
+  });
+  let seenVersion = untrack(() => data.version);
+  $effect(() => {
+    const v = data.version;
+    if (v === seenVersion) return;
+    seenVersion = v;
+    untrack(() => load(id, true));
+  });
+
+  const target = $derived(item?.type === "Series" ? (nextUp ?? episodes[0] ?? null) : item);
+  const pos = $derived(resumeTicks(target));
+  const playLabel = $derived.by(() => {
+    if (!target) return "Play";
+    const verb = pos > 0 ? `Resume ${clock(pos)}` : "Play";
+    return item?.type === "Series" ? `${verb} · ${episodeCode(target)}` : verb;
+  });
+
+  const source = $derived(item?.mediaSources[0]);
+  const streams = $derived(source?.mediaStreams ?? []);
+  const video = $derived(streams.find((s) => s.type === "Video"));
+  const audio = $derived(streams.filter((s) => s.type === "Audio"));
+  const subs = $derived(streams.filter((s) => s.type === "Subtitle"));
+  const cast = $derived((item?.people ?? []).filter((p) => p.type === "Actor").slice(0, 24));
+  const directors = $derived((item?.people ?? []).filter((p) => p.type === "Director").map((p) => p.name));
+
+  function resolution(v?: MediaStream): string | null {
+    const h = v?.height ?? 0;
+    const w = v?.width ?? 0;
+    if (w >= 3200 || h >= 2000) return "4K";
+    if (w >= 1800 || h >= 1000) return "1080p";
+    if (w >= 1200 || h >= 700) return "720p";
+    return h ? `${h}p` : null;
+  }
+  const hdr = $derived(video?.videoRange === "HDR" ? (video.videoRangeType ?? "HDR") : null);
+  const trackName = (s: MediaStream) => s.displayTitle ?? s.title ?? s.language ?? `Track ${s.index}`;
+</script>
+
+{#if error}
+  <p class="error pad">{error}</p>
+{:else if !item}
+  <p class="dim pad">Loading…</p>
+{:else}
+  {@const backdrop = backdropImage(item, 1920)}
+  {@const logo = logoImage(item, 600)}
+  <section class="hero">
+    {#if backdrop}<img class="bg" src={backdrop} alt="" />{/if}
+    <div class="head">
+      {#if item.type === "Episode" && item.seriesId}
+        <button class="link" onclick={() => onopen({ ...item!, id: item!.seriesId!, type: "Series" })}>
+          {item.seriesName}
+        </button>
+      {/if}
+      {#if logo && item.type !== "Episode"}
+        <img class="logo" src={logo} alt={item.name} />
+      {:else}
+        <h1>{item.type === "Episode" ? `${episodeCode(item)} · ${item.name}` : item.name}</h1>
+      {/if}
+      <p class="meta">
+        {#each [years(item), runtime(item.runTimeTicks), item.officialRating, item.communityRating ? `★ ${item.communityRating.toFixed(1)}` : null].filter(Boolean) as m, i (i)}
+          <span>{m}</span>
+        {/each}
+        {#if resolution(video)}<span class="badge">{resolution(video)}</span>{/if}
+        {#if hdr}<span class="badge hdr">{hdr}</span>{/if}
+      </p>
+      {#if item.genres.length}<p class="dim">{item.genres.join(" · ")}</p>{/if}
+      {#if item.taglines[0]}<p class="tagline">{item.taglines[0]}</p>{/if}
+      {#if item.overview}<p class="overview">{item.overview}</p>{/if}
+      {#if directors.length}<p class="dim small">Directed by {directors.join(", ")}</p>{/if}
+      <div class="actions">
+        <button class="primary" data-autofocus disabled={!target} onclick={() => target && onplay(target)}>
+          ▶ {playLabel}
+        </button>
+      </div>
+      {#if audio.length || subs.length}
+        <div class="tracks small">
+          {#if audio.length}<div><span class="dim">Audio</span> {audio.map(trackName).join(" · ")}</div>{/if}
+          {#if subs.length}<div><span class="dim">Subtitles</span> {subs.map(trackName).join(" · ")}</div>{/if}
+        </div>
+      {/if}
+    </div>
+  </section>
+
+  {#if item.type === "Series" && seasons.length}
+    <section class="seasons">
+      <div class="tabs">
+        {#each seasons as s (s.id)}
+          <button class:active={s.id === seasonId} onclick={() => selectSeason(s.id)}>{s.name}</button>
+        {/each}
+      </div>
+      <ol class="episodes">
+        {#each episodes as ep (ep.id)}
+          {@const thumb = cardImage(ep, "landscape", 240)}
+          {@const pct = ep.userData?.playedPercentage ?? 0}
+          <li>
+            <button class="episode" data-focus-key={ep.id} onclick={() => onplay(ep)}>
+              <div class="thumb">
+                {#if thumb}<img src={thumb} alt="" loading="lazy" />{/if}
+                {#if pct > 0 && pct < 100}<div class="progress"><div style:width="{pct}%"></div></div>{/if}
+                {#if ep.userData?.played}<span class="check">✓</span>{/if}
+              </div>
+              <div class="info">
+                <div class="title">{ep.indexNumber ?? "?"}. {ep.name}</div>
+                <div class="dim small">{runtime(ep.runTimeTicks)}</div>
+                {#if ep.overview}<p class="small ep-overview">{ep.overview}</p>{/if}
+              </div>
+            </button>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
+
+  {#if cast.length}
+    <section>
+      <h2>Cast</h2>
+      <div class="cast">
+        {#each cast as p (p.id + (p.role ?? ""))}
+          {@const img = personImage(p.id, p.primaryImageTag, 120)}
+          <div class="person">
+            <div class="face">{#if img}<img src={img} alt="" loading="lazy" />{/if}</div>
+            <div class="small name">{p.name}</div>
+            {#if p.role}<div class="small dim name">{p.role}</div>{/if}
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
+  <Row title="More like this" items={similar} onactivate={onopen} />
+{/if}
+
+<style>
+  .pad { padding: 0 var(--pad-page); }
+  .small { font-size: var(--fs-sm); }
+  .hero {
+    position: relative;
+    margin: calc(-1 * var(--header-h) - 20px) 0 16px;
+    padding: calc(var(--header-h) + 80px) var(--pad-page) 24px;
+    min-height: 60vh;
+    display: flex;
+    align-items: flex-end;
+  }
+  .bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    mask-image: linear-gradient(to bottom, #000 40%, transparent), linear-gradient(to right, #000 30%, transparent 85%);
+    mask-composite: intersect;
+    opacity: 0.7;
+  }
+  .head { position: relative; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+  .head p { margin: 0; }
+  .logo { max-width: min(460px, 70vw); max-height: 150px; object-fit: contain; object-position: left bottom; }
+  h1 { font-size: calc(var(--fs-xl) * 1.3); margin: 0; }
+  .link { background: none; padding: 0; color: var(--text-dim); font-weight: 600; align-self: flex-start; }
+  .link:hover { color: var(--text); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .badge { border: 1px solid var(--text-dim); border-radius: 4px; padding: 0 6px; font-size: 12px; font-weight: 600; }
+  .badge.hdr { border-color: #f5c84c; color: #f5c84c; }
+  .tagline { font-style: italic; }
+  .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
+  .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .tracks { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .tracks span { display: inline-block; min-width: 80px; }
+
+  section { margin-bottom: 28px; }
+  h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
+
+  .tabs { display: flex; gap: 6px; padding: 0 var(--pad-page) 12px; overflow-x: auto; }
+  .tabs button { background: none; white-space: nowrap; }
+  .tabs button.active { background: var(--bg-raised); }
+  .episodes { list-style: none; margin: 0; padding: 0 var(--pad-page); display: flex; flex-direction: column; gap: 8px; }
+  .episode { display: flex; gap: 16px; width: 100%; text-align: left; padding: 8px; background: none; }
+  .episode:hover { background: var(--bg-raised); }
+  .thumb {
+    position: relative;
+    flex: none;
+    width: 240px;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg-raised);
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; }
+  .progress div { height: 100%; background: var(--accent); }
+  .check {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 999px;
+    background: var(--accent-strong); display: grid; place-items: center; font-size: 12px;
+  }
+  .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-weight: 600; }
+  .ep-overview {
+    margin: 4px 0 0;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; scrollbar-width: thin; }
+  .person { flex: none; width: 110px; text-align: center; }
+  .face { width: 96px; height: 96px; margin: 0 auto 6px; border-radius: 999px; overflow: hidden; background: var(--bg-raised); }
+  .face img { width: 100%; height: 100%; object-fit: cover; }
+  .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>

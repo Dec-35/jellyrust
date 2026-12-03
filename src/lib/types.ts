@@ -1,0 +1,119 @@
+// Mirrors the Rust DTOs in src-tauri/src/{config,jellyfin/models,commands}.rs.
+
+export interface SessionInfo {
+  serverUrl: string;
+  serverName: string;
+  userId: string;
+  userName: string;
+}
+
+export interface PublicSystemInfo {
+  serverName: string;
+  version: string;
+  id: string;
+}
+
+export interface UserData {
+  played: boolean;
+  playbackPositionTicks: number;
+  playedPercentage?: number | null;
+  unplayedItemCount?: number | null;
+  isFavorite: boolean;
+}
+
+export interface BaseItem {
+  id: string;
+  name: string;
+  type: string;
+  mediaType?: string | null;
+  collectionType?: string | null;
+  overview?: string | null;
+  productionYear?: number | null;
+  runTimeTicks?: number | null;
+  communityRating?: number | null;
+  officialRating?: string | null;
+  indexNumber?: number | null;
+  parentIndexNumber?: number | null;
+  seriesId?: string | null;
+  seriesName?: string | null;
+  seriesPrimaryImageTag?: string | null;
+  imageTags: Record<string, string>;
+  backdropImageTags: string[];
+  parentBackdropItemId?: string | null;
+  parentBackdropImageTags: string[];
+  parentThumbItemId?: string | null;
+  parentThumbImageTag?: string | null;
+  parentLogoItemId?: string | null;
+  parentLogoImageTag?: string | null;
+  primaryImageAspectRatio?: number | null;
+  userData?: UserData | null;
+  seasonId?: string | null;
+  seasonName?: string | null;
+  childCount?: number | null;
+  premiereDate?: string | null;
+  endDate?: string | null;
+  status?: string | null;
+  genres: string[];
+  taglines: string[];
+  studios: { name: string; id: string }[];
+  people: Person[];
+  mediaSources: MediaSource[];
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  role?: string | null;
+  type?: string | null;
+  primaryImageTag?: string | null;
+}
+
+export interface MediaSource {
+  id: string;
+  name?: string | null;
+  container?: string | null;
+  size?: number | null;
+  bitrate?: number | null;
+  mediaStreams: MediaStream[];
+}
+
+export interface MediaStream {
+  index: number;
+  type: "Video" | "Audio" | "Subtitle" | string;
+  codec?: string | null;
+  language?: string | null;
+  displayTitle?: string | null;
+  title?: string | null;
+  isDefault: boolean;
+  isForced: boolean;
+  isExternal: boolean;
+  width?: number | null;
+  height?: number | null;
+  videoRange?: string | null;
+  videoRangeType?: string | null;
+  channels?: number | null;
+}
+
+export interface ItemsPage {
+  items: BaseItem[];
+  totalRecordCount: number;
+}
+
+export interface Home {
+  resume: BaseItem[];
+  nextUp: BaseItem[];
+  latest: BaseItem[];
+}
+
+export interface PlayerInfo {
+  binary: string;
+  version?: string | null;
+  error?: string | null;
+}
+
+export interface AppInfo {
+  version: string;
+  flatpak: boolean;
+  tv: boolean;
+  player: PlayerInfo;
+}

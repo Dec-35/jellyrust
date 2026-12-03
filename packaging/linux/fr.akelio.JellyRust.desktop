@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=JellyRust
+GenericName=Media Player
+Comment=Jellyfin client with mpv playback
+Exec=jellyrust
+Icon=fr.akelio.JellyRust
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=jellyfin;movies;tv;media;mpv;
+StartupWMClass=fr.akelio.JellyRust
+Actions=tv;
+
+[Desktop Action tv]
+Name=TV Mode
+Exec=jellyrust --tv

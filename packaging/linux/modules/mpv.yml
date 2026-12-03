@@ -1,0 +1,175 @@
+# Playback stack, trimmed from flathub/io.mpv.Mpv to what a streaming client
+# needs (no DVD/Blu-ray/CD, no encoders, no VapourSynth). Pins match that
+# manifest. Libraries the GNOME 51 SDK already ships (dav1d, shaderc, lcms2,
+# libva, vulkan, pipewire, libarchive, hwdata) are used from the runtime.
+name: mpv
+buildsystem: meson
+config-opts:
+  - -Dbuild-date=false
+  - -Dwerror=false
+  - -Dmanpage-build=disabled
+  - -Dhtml-build=disabled
+  - -Dlibmpv=true
+  - -Dcplayer=true
+  - -Dlua=luajit
+  - -Djavascript=disabled
+  - -Dwayland=enabled
+  - -Dx11=enabled
+  - -Dvulkan=enabled
+  - -Degl-wayland=enabled
+  - -Ddmabuf-wayland=enabled
+  - -Dvaapi=enabled
+  - -Dvaapi-wayland=enabled
+  - -Ddrm=enabled
+  - -Dlcms2=enabled
+  - -Dpipewire=enabled
+  - -Dpulse=enabled
+  - -Duchardet=enabled
+  - -Dzimg=enabled
+  - -Dlibarchive=enabled
+  - -Dcdda=disabled
+  - -Ddvdnav=disabled
+  - -Dlibbluray=disabled
+  - -Dvapoursynth=disabled
+  - -Drubberband=disabled
+cleanup:
+  - /share/applications
+  - /share/icons
+  - /share/metainfo
+  - /share/zsh
+  - /share/bash-completion
+  - /share/fish
+sources:
+  - type: git
+    url: https://github.com/mpv-player/mpv.git
+    tag: v0.42.0
+    commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+
+modules:
+  # Needed by mpv's X11 backend (XWayland fallback).
+  - name: libXpresent
+    buildsystem: autotools
+    sources:
+      - type: git
+        url: https://gitlab.freedesktop.org/xorg/lib/libxpresent.git
+        tag: libXpresent-1.0.2
+        commit: 4d92149372461bf575e8a09b1064a2884c38c3aa
+
+  - name: luajit
+    no-autogen: true
+    make-args:
+      - BUILDMODE=dynamic
+      - PREFIX=${FLATPAK_DEST}
+    make-install-args:
+      - PREFIX=${FLATPAK_DEST}
+    cleanup:
+      - /bin
+    sources:
+      - type: git
+        url: https://github.com/openresty/luajit2.git
+        tag: v2.1-20261117
+        commit: 2769af8852a4b32687dfdfc55040c4cb4e6a8417
+
+  - name: uchardet
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_STATIC=0
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    cleanup:
+      - /bin
+    sources:
+      - type: archive
+        url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+
+  - name: libass
+    config-opts:
+      - --disable-static
+      - --enable-asm
+      - --enable-fontconfig
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: 0.17.5
+        commit: 4a05d8127f525943ebf45fdc6497c9e665947f0d
+
+  - name: zimg
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        archive-type: tar
+        url: https://api.github.com/repos/sekrit-twc/zimg/tarball/release-3.0.6
+        sha256: 15140e491c4ce9db5f02a038d8a1eb53e9151b55eeed06a2899425a6ebfef367
+
+  # Decode-only ffmpeg with native H.264/HEVC/AV1(dav1d) decoders and TLS for
+  # https streams. Built here so playback doesn't depend on the runtime's
+  # codecs-extra extension being installed.
+  - name: ffmpeg
+    config-opts:
+      - --disable-debug
+      - --disable-doc
+      - --disable-static
+      - --enable-shared
+      - --disable-programs
+      - --disable-encoders
+      - --enable-encoder=png,mjpeg
+      - --disable-muxers
+      - --disable-devices
+      - --enable-gnutls
+      - --enable-libdav1d
+      - --enable-vulkan
+      - --enable-vaapi
+      - --enable-libdrm
+    sources:
+      - type: git
+        url: https://git.ffmpeg.org/ffmpeg.git
+        tag: n9.1
+        commit: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=enabled
+      - -Dshaderc=enabled
+      - -Dlcms=enabled
+      - -Ddemos=false
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  - name: libdisplay-info
+    buildsystem: meson
+    sources:
+      - type: archive
+        url: https://gitlab.freedesktop.org/emersion/libdisplay-info/-/archive/0.2.0/libdisplay-info-0.2.0.tar.gz
+        sha256: f7331fcaf5527251b84c8fb84238d06cd2f458422ce950c80e86c72927aa8c2b
+
+  # On-screen controls. Installed into mpv's system config dir (/app/etc/mpv),
+  # so a user config in ~/.var/app/fr.akelio.JellyRust/config/mpv still wins.
+  - name: uosc
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/etc/mpv/script-opts
+      - cp -r scripts fonts /app/etc/mpv/
+      # Helper binaries for other OSes are dead weight here.
+      - rm -f /app/etc/mpv/scripts/uosc/bin/ziggy-darwin /app/etc/mpv/scripts/uosc/bin/ziggy-windows.exe
+      - install -Dm644 uosc.conf /app/etc/mpv/script-opts/uosc.conf
+      - install -Dm644 mpv.conf /app/etc/mpv/mpv.conf
+    sources:
+      - type: archive
+        url: https://github.com/tomasklaen/uosc/releases/download/5.13.0/uosc.zip
+        sha256: 4be9da3289285300fa374496c3f1bfd7bb20ac08e890d25bd5a06b28eebe4882
+        strip-components: 0
+      - type: file
+        path: mpv.conf
+      - type: inline
+        dest-filename: uosc.conf
+        contents: |
+          # JellyRust defaults; see https://github.com/tomasklaen/uosc
+          timeline_style=bar
+          controls=menu,gap,subtitles,<has_many_audio>audio,<stream>stream-quality,gap,space,speed,space,shuffle,loop-playlist,loop-file,gap,prev,items,next,gap,fullscreen

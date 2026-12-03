@@ -1,0 +1,77 @@
+id: fr.akelio.JellyRust
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node24
+command: jellyrust
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Gamepads (Flatpak >= 1.15.6; Bazzite's is newer).
+  - --device=input
+  # Jellyfin token and service API keys live in the user's keyring.
+  - --talk-name=org.freedesktop.secrets
+  # mpv parses numbers with the C locale.
+  - --env=LC_NUMERIC=C
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - /share/doc
+  - '*.la'
+  - '*.a'
+
+modules:
+  # Bundled player: mpv + libplacebo + decode-only ffmpeg + uosc.
+  - modules/mpv.yml
+
+  - name: jellyrust
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin:/run/build/jellyrust/npm/bin
+      env:
+        CARGO_HOME: /run/build/jellyrust/cargo
+        npm_config_prefix: /run/build/jellyrust/npm
+        CI: 'true'
+        CARGO_NET_RETRY: '10'
+        # Caps peak RAM of the LTO release build.
+        CARGO_BUILD_JOBS: '4'
+      # POC: dependencies are fetched during the build. Switch to
+      # flatpak-cargo-generator / flatpak-node-generator sources for an
+      # offline (Flathub-style) build.
+      build-args:
+        - --share=network
+    build-commands:
+      - npm install -g pnpm@10
+      - pnpm install --frozen-lockfile
+      - pnpm tauri build --no-bundle
+      - install -Dm755 src-tauri/target/release/jellyrust /app/bin/jellyrust
+      - install -Dm644 packaging/linux/fr.akelio.JellyRust.desktop /app/share/applications/fr.akelio.JellyRust.desktop
+      - install -Dm644 packaging/linux/fr.akelio.JellyRust.metainfo.xml /app/share/metainfo/fr.akelio.JellyRust.metainfo.xml
+      - install -Dm644 packaging/icons/fr.akelio.JellyRust.svg /app/share/icons/hicolor/scalable/apps/fr.akelio.JellyRust.svg
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/fr.akelio.JellyRust.png
+      - install -Dm644 src-tauri/icons/64x64.png /app/share/icons/hicolor/64x64/apps/fr.akelio.JellyRust.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/fr.akelio.JellyRust.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/fr.akelio.JellyRust.png
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/fr.akelio.JellyRust.png
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - node_modules
+          - dist
+          - src-tauri/target
+          - src-tauri/gen
+          - .flatpak-builder
+          - packaging/linux/build-dir
+          - packaging/linux/repo
+          - .git
+          - .idea
