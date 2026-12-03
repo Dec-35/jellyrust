@@ -4,6 +4,13 @@
 
 **v1** is a usable daily driver, with an external mpv window for playback. **v2** is the polish and integration phase, with embedded playback.
 
+## Status (2026-12-03)
+
+- **Phase 0 — done**, except running Streamystats/Seerr (server side). Flatpak with bundled mpv builds and runs; CI workflow added.
+- **Phase 1 — mostly done.** Home (hero + Next Up + Recently Added), library grids, detail/series pages, search, image cache, keyboard/gamepad focus, TV mode, context menus. Left: Streamystats rows, a truly virtualized grid, gamepad testing in the sandbox.
+- **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
+- **Phase 3, 4 — not started.**
+
 ## Stack and architecture
 
 - **Shell:** Tauri 2. It is not Electron: it uses the system webview (WebKitGTK on Linux, WebView2 on Windows) and ships no bundled Chromium or Node. Binaries are a few MB and use far less memory.

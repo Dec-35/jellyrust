@@ -77,6 +77,23 @@ pub struct BaseItem {
     pub studios: Vec<NameId>,
     pub people: Vec<Person>,
     pub media_sources: Vec<MediaSource>,
+    pub chapters: Vec<Chapter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all(deserialize = "PascalCase", serialize = "camelCase"), default)]
+pub struct Chapter {
+    pub start_position_ticks: i64,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaSegment {
+    #[serde(rename = "Type")]
+    pub segment_type: String,
+    pub start_ticks: i64,
+    pub end_ticks: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -105,6 +122,8 @@ pub struct MediaSource {
     pub container: Option<String>,
     pub size: Option<i64>,
     pub bitrate: Option<i64>,
+    pub default_audio_stream_index: Option<i32>,
+    pub default_subtitle_stream_index: Option<i32>,
     pub media_streams: Vec<MediaStream>,
 }
 

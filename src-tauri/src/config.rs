@@ -27,9 +27,15 @@ pub struct Config {
     /// Next Up episodes the user dismissed. Keyed by episode, so the series
     /// returns once its next-up episode changes (Jellyfin has no server-side hide).
     pub hidden_next_up: Vec<String>,
+    /// Play the next episode when one finishes (default on).
+    pub autoplay_next: Option<bool>,
 }
 
 impl Config {
+    pub fn autoplay_next(&self) -> bool {
+        self.autoplay_next.unwrap_or(true)
+    }
+
     pub fn path(dir: &Path) -> PathBuf {
         dir.join("config.json")
     }

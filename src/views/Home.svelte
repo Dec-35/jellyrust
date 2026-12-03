@@ -47,33 +47,25 @@
     ];
   }
 
-  const resumeMenu = (i: BaseItem, x: number, y: number) =>
-    menu.open(x, y, label(i), [
-      ...common(i),
-      {
-        label: "Remove from Continue Watching",
-        danger: true,
-        run: act(() => api.resetProgress(i.id), `Removed “${label(i)}” (progress reset)`),
-      },
-    ]);
-
   const nextUpMenu = (i: BaseItem, x: number, y: number) =>
     menu.open(x, y, label(i), [
       ...common(i),
-      ...(i.userData?.playbackPositionTicks
-        ? [{ label: "Reset progress", danger: true, run: act(() => api.resetProgress(i.id), `Progress reset for “${label(i)}”`) }]
-        : []),
       {
-        label: "Hide from Next Up",
+        label: "Remove from Next Up",
         danger: true,
-        run: act(() => api.hideFromNextUp(i.id), `“${i.seriesName ?? i.name}” hidden until you watch further`),
+        run: act(async () => {
+          // Clears the resume point (in-progress items); episodes are also
+          // hidden until you watch further in that show.
+          if (i.userData?.playbackPositionTicks) await api.resetProgress(i.id);
+          if (i.type === "Episode") await api.hideFromNextUp(i.id);
+        }, `Removed “${label(i)}” from Next Up`),
       },
     ]);
 
   const latestMenu = (i: BaseItem, x: number, y: number) => menu.open(x, y, label(i), common(i));
 
   const hasArt = (i: BaseItem) => i.backdropImageTags.length > 0 || i.parentBackdropImageTags.length > 0;
-  const hero = $derived(home ? (home.resume.find(hasArt) ?? home.nextUp.find(hasArt) ?? home.latest.find(hasArt)) : undefined);
+  const hero = $derived(home ? (home.nextUp.find(hasArt) ?? home.latest.find(hasArt)) : undefined);
 </script>
 
 {#if error}
@@ -82,7 +74,6 @@
   <p class="dim pad">Loading…</p>
 {:else}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
-  <Row title="Continue Watching" items={home.resume} shape="landscape" onactivate={onplay} onmenu={resumeMenu} />
   <Row title="Next Up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
   <Row title="Recently Added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
 {/if}

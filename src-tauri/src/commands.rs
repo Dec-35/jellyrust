@@ -6,11 +6,10 @@ use tauri::State;
 use crate::config::SessionInfo;
 use crate::error::{AppError, Result};
 use crate::jellyfin::{JellyfinClient, models::*, normalize_server_url};
-use crate::player::{PlayRequest, Player, PlayerInfo};
+use crate::playback::PlayOptions;
+use crate::player::{Player, PlayerInfo};
 use crate::state::AppState;
 use crate::{playback, platform, secrets};
-
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,9 +28,24 @@ pub fn tv_mode_requested() -> bool {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Home {
-    resume: Vec<BaseItem>,
+    /// In-progress titles first, then the next episode of each followed show.
     next_up: Vec<BaseItem>,
     latest: Vec<BaseItem>,
+}
+
+/// One "Next Up" row: resume items (server order = most recent first), then
+/// next-up episodes. One entry per series; dismissed episodes dropped.
+pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[String], limit: usize) -> Vec<BaseItem> {
+    let mut seen_series = std::collections::HashSet::new();
+    let mut seen_items = std::collections::HashSet::new();
+    resume
+        .into_iter()
+        .chain(next_up)
+        .filter(|i| !hidden.contains(&i.id))
+        .filter(|i| seen_items.insert(i.id.clone()))
+        .filter(|i| i.series_id.as_ref().is_none_or(|s| seen_series.insert(s.clone())))
+        .take(limit)
+        .collect()
 }
 
 #[tauri::command]
@@ -128,10 +142,9 @@ pub async fn get_library_items(
 #[tauri::command]
 pub async fn get_home(state: State<'_, AppState>) -> Result<Home> {
     let c = state.client().await?;
-    let (resume, next_up, latest) = tokio::join!(c.resume(16), c.next_up(24), c.latest(None, 24));
+    let (resume, next_up, latest) = tokio::join!(c.resume(20), c.next_up(30), c.latest(None, 24));
     let hidden = state.config.lock().await.hidden_next_up.clone();
-    let next_up = next_up?.into_iter().filter(|i| !hidden.contains(&i.id)).take(16).collect();
-    Ok(Home { resume: resume?, next_up, latest: latest? })
+    Ok(Home { next_up: merge_next_up(resume?, next_up?, &hidden, 24), latest: latest? })
 }
 
 #[tauri::command]
@@ -198,53 +211,28 @@ pub async fn set_fullscreen(window: tauri::WebviewWindow, fullscreen: bool) -> R
 
 /// Play a movie/episode; for a series, its next-up episode (or the first one).
 #[tauri::command]
-pub async fn play_item(app: tauri::AppHandle, state: State<'_, AppState>, item_id: String) -> Result<()> {
-    let client = state.client().await?;
-    let mut item = client.item(&item_id).await?;
-    if item.item_type == "Series" {
-        let next = match client.series_next_up(&item.id).await? {
-            Some(ep) => Some(ep),
-            None => {
-                let seasons = client.seasons(&item.id).await?;
-                match seasons.first() {
-                    Some(season) => client.episodes(&item.id, &season.id).await?.into_iter().next(),
-                    None => None,
-                }
-            }
-        };
-        let ep = next.ok_or_else(|| AppError::Other(format!("“{}” has no episodes", item.name)))?;
-        item = client.item(&ep.id).await?;
-    }
-    if item.media_type.as_deref() != Some("Video") {
-        return Err(AppError::Other(format!("“{}” is not directly playable yet", item.name)));
-    }
-    let title = match (&item.series_name, item.parent_index_number, item.index_number) {
-        (Some(series), Some(s), Some(e)) => format!("{series} – S{s:02}E{e:02} – {}", item.name),
-        _ => item.name.clone(),
-    };
-    // Resume point stored by Jellyfin (ours, reported by playback.rs, or another client's).
-    let start_seconds = item
-        .user_data
-        .as_ref()
-        .map(|u| u.playback_position_ticks as f64 / TICKS_PER_SECOND)
-        .filter(|s| *s > 5.0);
-    let media_source_id = item.media_sources.first().map(|m| m.id.clone()).unwrap_or_else(|| item.id.clone());
-
-    let events = state.player.subscribe();
-    state
-        .player
-        .play(PlayRequest {
-            url: client.stream_url(&item.id, &media_source_id)?.to_string(),
-            http_headers: vec![format!("Authorization: {}", client.auth_header())],
-            title,
-            start_seconds,
-        })
-        .await?;
-    tokio::spawn(playback::report(app, client, events, item.id, media_source_id, start_seconds.unwrap_or(0.0)));
-    Ok(())
+pub async fn play_item(app: tauri::AppHandle, item_id: String, options: Option<PlayOptions>) -> Result<()> {
+    playback::start(app, item_id, options.unwrap_or_default()).await
 }
 
 #[tauri::command]
 pub async fn stop_playback(state: State<'_, AppState>) -> Result<()> {
     state.player.stop().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, series: Option<&str>) -> BaseItem {
+        BaseItem { id: id.into(), series_id: series.map(Into::into), ..Default::default() }
+    }
+
+    #[test]
+    fn next_up_merges_resume_first_one_per_series() {
+        let resume = vec![item("movie", None), item("hxh-e4", Some("hxh"))];
+        let next = vec![item("hxh-e4", Some("hxh")), item("arcane-e2", Some("arcane")), item("other-e1", Some("other"))];
+        let ids: Vec<_> = merge_next_up(resume, next, &["other-e1".into()], 10).into_iter().map(|i| i.id).collect();
+        assert_eq!(ids, ["movie", "hxh-e4", "arcane-e2"]);
+    }
 }

@@ -74,6 +74,8 @@ export interface MediaSource {
   container?: string | null;
   size?: number | null;
   bitrate?: number | null;
+  defaultAudioStreamIndex?: number | null;
+  defaultSubtitleStreamIndex?: number | null;
   mediaStreams: MediaStream[];
 }
 
@@ -100,7 +102,6 @@ export interface ItemsPage {
 }
 
 export interface Home {
-  resume: BaseItem[];
   nextUp: BaseItem[];
   latest: BaseItem[];
 }
@@ -116,4 +117,10 @@ export interface AppInfo {
   flatpak: boolean;
   tv: boolean;
   player: PlayerInfo;
+}
+
+/** Jellyfin stream indices; undefined = server default, subtitle -1 = off. */
+export interface PlayOptions {
+  audioIndex?: number;
+  subtitleIndex?: number;
 }

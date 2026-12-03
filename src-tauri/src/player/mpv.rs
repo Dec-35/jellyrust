@@ -1,6 +1,7 @@
 //! External mpv window controlled over JSON IPC.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, broadcast};
 
-use super::{PlayRequest, Player, PlayerEvent, PlayerInfo};
+use super::{ButtonKind, PlayRequest, Player, PlayerEvent, PlayerInfo};
 use crate::error::{AppError, Result};
 use crate::platform;
 
@@ -27,11 +28,20 @@ struct Session {
 pub struct MpvPlayer {
     session: Mutex<Option<Session>>,
     events: broadcast::Sender<PlayerEvent>,
+    /// Current OSD size in pixels (for overlay layout).
+    osd_size: Arc<StdMutex<(f64, f64)>>,
+}
+
+fn overlay_id(kind: ButtonKind) -> i64 {
+    match kind {
+        ButtonKind::NextEpisode => 1,
+        ButtonKind::SkipIntro => 2,
+    }
 }
 
 impl MpvPlayer {
     pub fn new() -> Self {
-        Self { session: Mutex::new(None), events: broadcast::channel(64).0 }
+        Self { session: Mutex::new(None), events: broadcast::channel(64).0, osd_size: Arc::new(StdMutex::new((1920.0, 1080.0))) }
     }
 
     /// Translate one mpv IPC message into a PlayerEvent.
@@ -51,20 +61,33 @@ impl MpvPlayer {
                     })
                 }
                 "pause" => Some(PlayerEvent::Paused(v.get("data")?.as_bool()?)),
+                "chapter-list" => Some(PlayerEvent::Chapters(
+                    v.get("data")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|c| {
+                            Some((c.get("title").and_then(Value::as_str).map(str::to_owned), c.get("time")?.as_f64()?))
+                        })
+                        .collect(),
+                )),
                 _ => None,
             },
+            "client-message" => {
+                Some(PlayerEvent::Message(v.get("args")?.as_array()?.first()?.as_str()?.to_owned()))
+            }
             _ => None,
         }
     }
 
-    async fn spawn(events: broadcast::Sender<PlayerEvent>) -> Result<Session> {
+    async fn spawn(events: broadcast::Sender<PlayerEvent>, osd_size: Arc<StdMutex<(f64, f64)>>) -> Result<Session> {
         let endpoint = platform::mpv_ipc_endpoint()?;
         #[cfg(unix)]
         let _ = std::fs::remove_file(&endpoint);
 
         let child = Command::new(platform::mpv_binary())
-            // Quit when playback ends instead of leaving an empty window.
-            .arg("--idle=once")
+            // Stay open between files (autoplay reuses the window);
+            // playback.rs closes the player when nothing follows.
+            .arg("--idle=yes")
             .arg("--force-window=yes")
             .arg("--keep-open=no")
             .arg(format!("--input-ipc-server={}", endpoint.display()))
@@ -78,11 +101,21 @@ impl MpvPlayer {
         let (reader, mut writer) = Self::connect(&endpoint).await?;
         Self::command(&mut writer, json!(["observe_property", 1, "time-pos"])).await?;
         Self::command(&mut writer, json!(["observe_property", 2, "pause"])).await?;
+        Self::command(&mut writer, json!(["observe_property", 3, "osd-dimensions"])).await?;
+        Self::command(&mut writer, json!(["observe_property", 4, "chapter-list"])).await?;
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             let mut last_pos = f64::NEG_INFINITY;
             while let Ok(Some(line)) = lines.next_line().await {
                 let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+                if v.get("name").and_then(Value::as_str) == Some("osd-dimensions") {
+                    if let (Some(w), Some(h)) = (v["data"]["w"].as_f64(), v["data"]["h"].as_f64()) {
+                        if w > 0.0 && h > 0.0 {
+                            *osd_size.lock().expect("osd lock") = (w, h);
+                        }
+                    }
+                    continue;
+                }
                 if v.get("error").is_some_and(|e| e != "success") {
                     eprintln!("[mpv] {line}");
                 }
@@ -132,6 +165,14 @@ impl MpvPlayer {
         Ok(())
     }
 
+    /// Send a command to a live session; no-op when mpv isn't running.
+    async fn send_if_running(&self, args: Value) -> Result<()> {
+        match self.session.lock().await.as_mut() {
+            Some(s) => Self::command(&mut s.writer, args).await,
+            None => Ok(()),
+        }
+    }
+
     fn cleanup(s: &Session) {
         #[cfg(unix)]
         let _ = std::fs::remove_file(&s.endpoint);
@@ -155,7 +196,7 @@ impl Player for MpvPlayer {
             }
         }
         if guard.is_none() {
-            *guard = Some(Self::spawn(self.events.clone()).await?);
+            *guard = Some(Self::spawn(self.events.clone(), self.osd_size.clone()).await?);
         }
         let s = guard.as_mut().expect("session just set");
         let w = &mut s.writer;
@@ -163,8 +204,41 @@ impl Player for MpvPlayer {
         Self::command(w, json!(["set_property", "force-media-title", req.title])).await?;
         let start = req.start_seconds.filter(|s| *s > 0.0).map(|s| format!("{s:.3}")).unwrap_or("none".into());
         Self::command(w, json!(["set_property", "start", start])).await?;
+        // Options applied to the next loadfile.
+        Self::command(w, json!(["set_property", "sub-files", req.sub_files])).await?;
+        Self::command(w, json!(["set_property", "aid", req.audio.mpv_value()])).await?;
+        Self::command(w, json!(["set_property", "sid", req.subtitle.mpv_value()])).await?;
         Self::command(w, json!(["loadfile", req.url, "replace"])).await?;
         Ok(())
+    }
+
+    async fn show_message(&self, text: &str, ms: u32) -> Result<()> {
+        self.send_if_running(json!(["show-text", text, ms])).await
+    }
+
+    async fn show_button(&self, kind: ButtonKind, fill: Option<f64>) -> Result<()> {
+        let id = overlay_id(kind);
+        let cmd = match fill {
+            Some(f) => {
+                let (w, h) = *self.osd_size.lock().expect("osd lock");
+                json!({ "name": "osd-overlay", "id": id, "format": "ass-events",
+                        "data": button_ass(w, h, kind, f), "res_x": w as i64, "res_y": h as i64, "z": 10 })
+            }
+            None => json!({ "name": "osd-overlay", "id": id, "format": "none", "data": "" }),
+        };
+        self.send_if_running(cmd).await
+    }
+
+    async fn seek(&self, seconds: f64) -> Result<()> {
+        self.send_if_running(json!(["seek", seconds, "absolute"])).await
+    }
+
+    async fn bind_key(&self, key: &str, message: &str) -> Result<()> {
+        self.send_if_running(json!(["keybind", key, format!("script-message {message}")])).await
+    }
+
+    async fn rebind_key(&self, key: &str, command: &str) -> Result<()> {
+        self.send_if_running(json!(["keybind", key, command])).await
     }
 
     async fn stop(&self) -> Result<()> {
@@ -190,6 +264,75 @@ impl Player for MpvPlayer {
     }
 }
 
+/// Rounded rectangle as an ASS vector drawing (circular corners via the
+/// usual 0.5523 Bézier approximation).
+fn rounded_rect(w: f64, h: f64, r: f64) -> String {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    let k = r * (1.0 - 0.5523);
+    let (a, b) = (w - r, h - r);
+    format!(
+        "m {r:.1} 0 l {a:.1} 0 b {:.1} 0 {w:.1} {k:.1} {w:.1} {r:.1} l {w:.1} {b:.1} b {w:.1} {:.1} {:.1} {h:.1} {a:.1} {h:.1} \
+         l {r:.1} {h:.1} b {k:.1} {h:.1} 0 {:.1} 0 {b:.1} l 0 {r:.1} b 0 {k:.1} {k:.1} 0 {r:.1} 0",
+        w - k,
+        h - k,
+        w - k,
+        h - k
+    )
+}
+
+const BUTTON_BG: &str = "EFEFEF"; // #efefef (ASS colours are BGR)
+const BUTTON_FILL: &str = "FFFFFF"; // #fff
+const BUTTON_TEXT: &str = "141414";
+
+/// Bottom-right Netflix-style button, laid out in OSD pixels (scaled from
+/// 1080p). `fill` (0..=1) sweeps a white fill left to right.
+fn button_ass(osd_w: f64, osd_h: f64, kind: ButtonKind, fill: f64) -> String {
+    let s = (osd_h / 1080.0).max(0.5);
+    let (w, h, margin, r) = (300.0 * s, 64.0 * s, 48.0 * s, 20.0 * s);
+    // Sit above uosc's timeline/controls.
+    let (x, y) = (osd_w - margin - w, osd_h - 150.0 * s - h);
+    let fill_w = w * fill.clamp(0.0, 1.0);
+    let shape = |color: &str, extra: &str, path: String| {
+        format!("{{\\an7\\pos({x:.0},{y:.0})\\bord0\\shad0\\1c&H{color}&{extra}\\p1}}{path}{{\\p0}}")
+    };
+    // Soft drop shadow: blurred translucent copy, nudged down.
+    let shadow = format!(
+        "{{\\an7\\pos({x:.0},{:.0})\\bord0\\shad0\\blur{:.0}\\1c&H000000&\\1a&H50&\\p1}}{}{{\\p0}}",
+        y + 8.0 * s,
+        18.0 * s,
+        rounded_rect(w, h, r)
+    );
+    let mut events = vec![shadow, shape(BUTTON_BG, "", rounded_rect(w, h, r))];
+    if fill_w >= 1.0 {
+        // Same rounded shape, clipped to the elapsed width.
+        let clip = format!("\\clip({x:.0},{y:.0},{:.0},{:.0})", x + fill_w, y + h);
+        events.push(shape(BUTTON_FILL, &clip, rounded_rect(w, h, r)));
+    }
+    // Icon (▶ or ▶▶) + label, vertically centred.
+    let (tri_w, tri_h) = (20.0 * s, 24.0 * s);
+    let (triangles, label) = match kind {
+        ButtonKind::NextEpisode => (1, "Next Episode"),
+        ButtonKind::SkipIntro => (2, "Skip Intro"),
+    };
+    let icon_x = x + 30.0 * s;
+    for i in 0..triangles {
+        events.push(format!(
+            "{{\\an7\\pos({:.0},{:.0})\\bord0\\shad0\\1c&H{BUTTON_TEXT}&\\p1}}m 0 0 l {tri_w:.0} {:.0} l 0 {tri_h:.0}{{\\p0}}",
+            icon_x + f64::from(i) * tri_w * 0.85,
+            y + (h - tri_h) / 2.0,
+            tri_h / 2.0
+        ));
+    }
+    let label_x = icon_x + tri_w * (0.85 * f64::from(triangles - 1) + 1.0) + 16.0 * s;
+    events.push(format!(
+        "{{\\an4\\pos({:.0},{:.0})\\fs{:.0}\\b1\\bord0\\shad0\\1c&H{BUTTON_TEXT}&}}{label}",
+        label_x,
+        y + h / 2.0,
+        30.0 * s
+    ));
+    events.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,7 +350,32 @@ mod tests {
         assert_eq!(ev(pause, &mut last), Some(PlayerEvent::Paused(true)));
         let end = r#"{"event":"end-file","reason":"eof","playlist_entry_id":1}"#;
         assert_eq!(ev(end, &mut last), Some(PlayerEvent::EndFile { reason: "eof".into() }));
+        let msg = r#"{"event":"client-message","args":["jellyrust-next-now"]}"#;
+        assert_eq!(ev(msg, &mut last), Some(PlayerEvent::Message("jellyrust-next-now".into())));
+        let ch = r#"{"event":"property-change","id":4,"name":"chapter-list","data":[{"title":"Chapter 01","time":0.0},{"time":34.5}]}"#;
+        assert_eq!(
+            ev(ch, &mut last),
+            Some(PlayerEvent::Chapters(vec![(Some("Chapter 01".into()), 0.0), (None, 34.5)]))
+        );
         let none = r#"{"event":"property-change","id":1,"name":"time-pos"}"#;
+        let ass = button_ass(1920.0, 1080.0, ButtonKind::NextEpisode, 0.5);
+        // shadow, background, fill, icon, label
+        assert_eq!(ass.lines().count(), 5);
+        assert!(ass.contains("Next Episode") && ass.contains("\\clip(") && ass.contains("&HEFEFEF&"));
+        assert!(!ass.contains("\\\\"), "no doubled backslashes");
+        // No fill; two triangles for skip.
+        let skip = button_ass(1920.0, 1080.0, ButtonKind::SkipIntro, 0.0);
+        assert_eq!(skip.lines().count(), 5);
+        assert!(skip.contains("Skip Intro") && !skip.contains("\\clip("));
         assert_eq!(ev(none, &mut last), None);
+    }
+
+    /// `JELLYRUST_DUMP_ASS=/path cargo test dump_up_next_card -- --ignored`
+    /// writes the card's ASS events to inspect/render them.
+    #[test]
+    #[ignore]
+    fn dump_up_next_card() {
+        let kind = if std::env::var("JELLYRUST_DUMP_SKIP").is_ok() { ButtonKind::SkipIntro } else { ButtonKind::NextEpisode };
+        std::fs::write(std::env::var("JELLYRUST_DUMP_ASS").unwrap(), button_ass(1920.0, 1080.0, kind, if kind == ButtonKind::NextEpisode { 0.45 } else { 0.0 })).unwrap();
     }
 }

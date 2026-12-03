@@ -8,6 +8,25 @@ use tokio::sync::broadcast;
 
 use crate::error::Result;
 
+/// mpv track selection (`aid` / `sid`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Track {
+    Auto,
+    Off,
+    /// 1-based mpv track id within its type.
+    Id(i64),
+}
+
+impl Track {
+    pub fn mpv_value(self) -> String {
+        match self {
+            Track::Auto => "auto".into(),
+            Track::Off => "no".into(),
+            Track::Id(n) => n.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PlayRequest {
     pub url: String,
@@ -15,6 +34,10 @@ pub struct PlayRequest {
     pub http_headers: Vec<String>,
     pub title: String,
     pub start_seconds: Option<f64>,
+    pub audio: Track,
+    pub subtitle: Track,
+    /// External subtitle URLs, loaded after the embedded tracks.
+    pub sub_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,6 +59,18 @@ pub enum PlayerEvent {
     EndFile { reason: String },
     /// Player process/window went away.
     Exited,
+    /// `script-message` from a key bound with `Player::bind_key`.
+    Message(String),
+    /// Chapters of the loaded file as (title, start seconds).
+    Chapters(Vec<(Option<String>, f64)>),
+}
+
+/// Netflix-style buttons drawn in the player window (bottom right).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonKind {
+    /// Fills left to right during the autoplay countdown.
+    NextEpisode,
+    SkipIntro,
 }
 
 #[allow(async_fn_in_trait)]
@@ -44,5 +79,15 @@ pub trait Player {
     fn subscribe(&self) -> broadcast::Receiver<PlayerEvent>;
     async fn play(&self, req: PlayRequest) -> Result<()>;
     async fn stop(&self) -> Result<()>;
+    /// Plain on-screen message for `ms` milliseconds.
+    async fn show_message(&self, text: &str, ms: u32) -> Result<()>;
+    /// Show/update a button (`Some(fill 0..=1)`) or remove it (`None`).
+    async fn show_button(&self, kind: ButtonKind, fill: Option<f64>) -> Result<()>;
+    /// Seek to an absolute position in seconds.
+    async fn seek(&self, seconds: f64) -> Result<()>;
+    /// Bind `key` in the player window to emit `PlayerEvent::Message(message)`.
+    async fn bind_key(&self, key: &str, message: &str) -> Result<()>;
+    /// Restore a key's default command.
+    async fn rebind_key(&self, key: &str, command: &str) -> Result<()>;
     async fn info(&self) -> PlayerInfo;
 }

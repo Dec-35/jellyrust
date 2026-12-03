@@ -43,7 +43,7 @@ modules:
         CI: 'true'
         CARGO_NET_RETRY: '10'
         # Caps peak RAM of the LTO release build.
-        CARGO_BUILD_JOBS: '4'
+        CARGO_BUILD_JOBS: '2'
       # POC: dependencies are fetched during the build. Switch to
       # flatpak-cargo-generator / flatpak-node-generator sources for an
       # offline (Flathub-style) build.

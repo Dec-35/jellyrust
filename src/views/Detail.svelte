@@ -4,14 +4,19 @@
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
-  import type { BaseItem, MediaStream } from "../lib/types";
+  import type { BaseItem, MediaStream, PlayOptions } from "../lib/types";
   import { data } from "../lib/ui.svelte";
 
   let { id, onplay, onopen }: {
     id: string;
-    onplay: (item: BaseItem) => void;
+    onplay: (item: BaseItem, options?: PlayOptions) => void;
     onopen: (item: BaseItem) => void;
   } = $props();
+
+  // Track choice (Jellyfin stream indices); initialised from the server's
+  // defaults, which follow the user's language preferences.
+  let audioIndex = $state<number | undefined>();
+  let subtitleIndex = $state<number | undefined>();
 
   let item = $state<BaseItem | null>(null);
   let error = $state<string | null>(null);
@@ -37,6 +42,11 @@
       const it = await api.item(itemId);
       if (current !== itemId) return;
       item = it;
+      if (!soft) {
+        const src = it.mediaSources[0];
+        audioIndex = src?.defaultAudioStreamIndex ?? undefined;
+        subtitleIndex = src?.defaultSubtitleStreamIndex ?? -1;
+      }
       if (!soft) api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});
       if (it.type === "Series") {
         const [ss, nu] = await Promise.all([api.seasons(itemId), api.seriesNextUp(itemId)]);
@@ -135,15 +145,39 @@
       {#if item.overview}<p class="overview">{item.overview}</p>{/if}
       {#if directors.length}<p class="dim small">Directed by {directors.join(", ")}</p>{/if}
       <div class="actions">
-        <button class="primary" data-autofocus disabled={!target} onclick={() => target && onplay(target)}>
+        <button
+          class="primary"
+          data-autofocus
+          disabled={!target}
+          onclick={() => target && onplay(target, item?.type === "Series" ? undefined : { audioIndex, subtitleIndex })}
+        >
           ▶ {playLabel}
         </button>
       </div>
-      {#if audio.length || subs.length}
+      {#if item.type !== "Series" && (audio.length > 1 || subs.length)}
         <div class="tracks small">
-          {#if audio.length}<div><span class="dim">Audio</span> {audio.map(trackName).join(" · ")}</div>{/if}
-          {#if subs.length}<div><span class="dim">Subtitles</span> {subs.map(trackName).join(" · ")}</div>{/if}
+          {#if audio.length > 1}
+            <label>
+              <span class="dim">Audio</span>
+              <select bind:value={audioIndex}>
+                {#each audio as s (s.index)}<option value={s.index}>{trackName(s)}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          {#if subs.length}
+            <label>
+              <span class="dim">Subtitles</span>
+              <select bind:value={subtitleIndex}>
+                <option value={-1}>Off</option>
+                {#each subs as s (s.index)}
+                  <option value={s.index}>{trackName(s)}{s.isExternal ? " (external)" : ""}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
         </div>
+      {:else if audio.length === 1}
+        <p class="dim small">Audio: {trackName(audio[0])}</p>
       {/if}
     </div>
   </section>
@@ -231,8 +265,15 @@
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
   .actions { display: flex; gap: 10px; margin-top: 6px; }
-  .tracks { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-  .tracks span { display: inline-block; min-width: 80px; }
+  .tracks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
+  .tracks label { display: flex; align-items: center; gap: 10px; }
+  select {
+    max-width: 320px;
+    background: var(--bg-raised);
+    border: 1px solid var(--bg-hover);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+  }
 
   section { margin-bottom: 28px; }
   h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }

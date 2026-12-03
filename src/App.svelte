@@ -8,7 +8,7 @@
   import { startGamepad } from "./lib/gamepad";
   import { nav } from "./lib/router.svelte";
   import { toast } from "./lib/toast.svelte";
-  import type { BaseItem, SessionInfo } from "./lib/types";
+  import type { BaseItem, PlayOptions, SessionInfo } from "./lib/types";
   import { data, ui } from "./lib/ui.svelte";
   import Detail from "./views/Detail.svelte";
   import Home from "./views/Home.svelte";
@@ -35,8 +35,11 @@
       fullscreen: toggleFullscreen,
       menu: openMenuForFocused,
     });
-    const unlisten = listen("playback-stopped", () => data.invalidate());
-    return () => void unlisten.then((u) => u());
+    const unlisten = [
+      listen("playback-stopped", () => data.invalidate()),
+      listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
+    ];
+    return () => unlisten.forEach((p) => void p.then((u) => u()));
   });
 
   $effect(() => {
@@ -62,9 +65,9 @@
     nav.push({ name: "item", id });
   }
 
-  async function play(item: BaseItem) {
+  async function play(item: BaseItem, options?: PlayOptions) {
     try {
-      await api.play(item.id);
+      await api.play(item.id, options);
       toast.show(`Playing “${item.type === "Episode" ? `${item.seriesName} – ${item.name}` : item.name}” in mpv`, 2500);
     } catch (e) {
       toast.show(errorText(e));

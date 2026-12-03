@@ -136,6 +136,19 @@ impl JellyfinClient {
         Ok(page.items)
     }
 
+    /// Episodes of a series starting at `start_item_id` (inclusive), across seasons.
+    pub async fn episodes_from(&self, series_id: &str, start_item_id: &str, limit: u32) -> Result<Vec<BaseItem>> {
+        let uid = self.user_id()?;
+        let limit = limit.to_string();
+        let page: ItemsPage = self
+            .get(
+                &format!("Shows/{series_id}/Episodes"),
+                &[("userId", uid), ("startItemId", start_item_id), ("limit", &limit), ("fields", ITEM_FIELDS)],
+            )
+            .await?;
+        Ok(page.items)
+    }
+
     /// Next episode to watch in one series (resume point or first unwatched).
     pub async fn series_next_up(&self, series_id: &str) -> Result<Option<BaseItem>> {
         let uid = self.user_id()?;
@@ -295,6 +308,31 @@ impl JellyfinClient {
         let rb = self.request(Method::POST, &format!("UserItems/{item_id}/UserData"))?.query(&[("userId", uid)]);
         Self::send(rb.json(&body)).await?;
         Ok(())
+    }
+
+    /// Intro/Outro media segments. Empty unless the server has a segment
+    /// provider plugin (e.g. Intro Skipper).
+    pub async fn segments(&self, item_id: &str) -> Result<Vec<MediaSegment>> {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(rename_all = "PascalCase", default)]
+        struct Segments {
+            items: Vec<MediaSegment>,
+        }
+        let segs: Segments = self
+            .get(&format!("MediaSegments/{item_id}"), &[("includeSegmentTypes", "Intro"), ("includeSegmentTypes", "Outro")])
+            .await?;
+        Ok(segs.items)
+    }
+
+    /// External subtitle file (served as-is in its own format).
+    pub fn subtitle_url(&self, item_id: &str, media_source_id: &str, index: i32, codec: &str) -> Result<Url> {
+        let ext = match codec {
+            "subrip" | "" => "srt",
+            "webvtt" => "vtt",
+            "pgssub" => "sup",
+            other => other,
+        };
+        self.url(&format!("Videos/{item_id}/{media_source_id}/Subtitles/{index}/0/Stream.{ext}"))
     }
 
     /// Direct-play (static) stream URL. Auth goes in an HTTP header, not the URL.
