@@ -4,6 +4,7 @@
 pub mod mpv;
 
 use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::broadcast;
 
 use crate::error::Result;
@@ -38,6 +39,8 @@ pub struct PlayRequest {
     pub subtitle: Track,
     /// External subtitle URLs, loaded after the embedded tracks.
     pub sub_files: Vec<String>,
+    /// Other player options set before loading (e.g. subtitle style).
+    pub options: Vec<(&'static str, Value)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -63,6 +66,10 @@ pub enum PlayerEvent {
     Message(String),
     /// Chapters of the loaded file as (title, start seconds).
     Chapters(Vec<(Option<String>, f64)>),
+    /// Subtitle delay in seconds (changed by us or by keys in the player).
+    SubDelay(f64),
+    /// Codec of the subtitle track being shown (`None` = subtitles off).
+    SubCodec(Option<String>),
 }
 
 /// Netflix-style buttons drawn in the player window (bottom right).
@@ -83,6 +90,8 @@ pub trait Player {
     async fn show_message(&self, text: &str, ms: u32) -> Result<()>;
     /// Show/update a button (`Some(fill 0..=1)`) or remove it (`None`).
     async fn show_button(&self, kind: ButtonKind, fill: Option<f64>) -> Result<()>;
+    /// Set a player property on the running player (no-op when idle).
+    async fn set_property(&self, name: &str, value: Value) -> Result<()>;
     /// Seek to an absolute position in seconds.
     async fn seek(&self, seconds: f64) -> Result<()>;
     /// Bind `key` in the player window to emit `PlayerEvent::Message(message)`.

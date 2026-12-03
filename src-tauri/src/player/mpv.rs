@@ -70,6 +70,10 @@ impl MpvPlayer {
                         })
                         .collect(),
                 )),
+                "sub-delay" => Some(PlayerEvent::SubDelay(v.get("data")?.as_f64()?)),
+                "current-tracks/sub/codec" => {
+                    Some(PlayerEvent::SubCodec(v.get("data").and_then(Value::as_str).map(str::to_owned)))
+                }
                 _ => None,
             },
             "client-message" => {
@@ -103,6 +107,8 @@ impl MpvPlayer {
         Self::command(&mut writer, json!(["observe_property", 2, "pause"])).await?;
         Self::command(&mut writer, json!(["observe_property", 3, "osd-dimensions"])).await?;
         Self::command(&mut writer, json!(["observe_property", 4, "chapter-list"])).await?;
+        Self::command(&mut writer, json!(["observe_property", 5, "sub-delay"])).await?;
+        Self::command(&mut writer, json!(["observe_property", 6, "current-tracks/sub/codec"])).await?;
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             let mut last_pos = f64::NEG_INFINITY;
@@ -208,6 +214,9 @@ impl Player for MpvPlayer {
         Self::command(w, json!(["set_property", "sub-files", req.sub_files])).await?;
         Self::command(w, json!(["set_property", "aid", req.audio.mpv_value()])).await?;
         Self::command(w, json!(["set_property", "sid", req.subtitle.mpv_value()])).await?;
+        for (name, value) in req.options {
+            Self::command(w, json!(["set_property", name, value])).await?;
+        }
         Self::command(w, json!(["loadfile", req.url, "replace"])).await?;
         Ok(())
     }
@@ -227,6 +236,10 @@ impl Player for MpvPlayer {
             None => json!({ "name": "osd-overlay", "id": id, "format": "none", "data": "" }),
         };
         self.send_if_running(cmd).await
+    }
+
+    async fn set_property(&self, name: &str, value: Value) -> Result<()> {
+        self.send_if_running(json!(["set_property", name, value])).await
     }
 
     async fn seek(&self, seconds: f64) -> Result<()> {
@@ -357,6 +370,12 @@ mod tests {
             ev(ch, &mut last),
             Some(PlayerEvent::Chapters(vec![(Some("Chapter 01".into()), 0.0), (None, 34.5)]))
         );
+        let delay = r#"{"event":"property-change","id":5,"name":"sub-delay","data":-0.5}"#;
+        assert_eq!(ev(delay, &mut last), Some(PlayerEvent::SubDelay(-0.5)));
+        let codec = r#"{"event":"property-change","id":6,"name":"current-tracks/sub/codec","data":"hdmv_pgs_subtitle"}"#;
+        assert_eq!(ev(codec, &mut last), Some(PlayerEvent::SubCodec(Some("hdmv_pgs_subtitle".into()))));
+        let off = r#"{"event":"property-change","id":6,"name":"current-tracks/sub/codec"}"#;
+        assert_eq!(ev(off, &mut last), Some(PlayerEvent::SubCodec(None)));
         let none = r#"{"event":"property-change","id":1,"name":"time-pos"}"#;
         let ass = button_ass(1920.0, 1080.0, ButtonKind::NextEpisode, 0.5);
         // shadow, background, fill, icon, label

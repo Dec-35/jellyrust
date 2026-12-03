@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
+use serde::Serialize;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::config::Config;
@@ -19,6 +20,27 @@ pub struct AppState {
     pub playing: AtomicUsize,
     /// Window was closed during playback: exit once playback ends.
     pub quit_when_idle: AtomicBool,
+    /// What the player shows right now (for the subtitle panel).
+    pub now_playing: Mutex<Option<NowPlaying>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NowPlaying {
+    /// Identifies the playback that owns this entry.
+    #[serde(skip)]
+    pub session: String,
+    pub title: String,
+    /// What the delay is saved for (series or movie name).
+    pub delay_title: String,
+    #[serde(skip)]
+    pub delay_key: String,
+    /// Subtitle delay in seconds.
+    pub delay: f64,
+    /// A subtitle track is shown.
+    pub subtitles_on: bool,
+    /// It's an image (PGS/VobSub) track: only size and position apply.
+    pub image_subtitles: bool,
 }
 
 impl AppState {

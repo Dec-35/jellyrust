@@ -1,6 +1,16 @@
 // Typed wrappers over Tauri commands. The UI never calls services directly.
 import { invoke } from "@tauri-apps/api/core";
-import type { AppInfo, BaseItem, Home, ItemsPage, PlayOptions, PublicSystemInfo, SessionInfo } from "./types";
+import type {
+  AppInfo,
+  BaseItem,
+  Home,
+  ItemsPage,
+  PlayOptions,
+  PublicSystemInfo,
+  SessionInfo,
+  Settings,
+  SubtitleStyle,
+} from "./types";
 
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
@@ -26,6 +36,10 @@ export const api = {
   hideFromNextUp: (itemId: string) => invoke<void>("hide_from_next_up", { itemId }),
   play: (itemId: string, options?: PlayOptions) => invoke<void>("play_item", { itemId, options: options ?? null }),
   stop: () => invoke<void>("stop_playback"),
+  settings: () => invoke<Settings>("get_settings"),
+  setAutoplay: (enabled: boolean) => invoke<void>("set_autoplay", { enabled }),
+  setSubtitleStyle: (style: SubtitleStyle) => invoke<SubtitleStyle>("set_subtitle_style", { style }),
+  setSubtitleDelay: (seconds: number) => invoke<void>("set_subtitle_delay", { seconds }),
 };
 
 export function errorText(e: unknown): string {

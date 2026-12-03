@@ -8,6 +8,7 @@ mod platform;
 mod player;
 mod secrets;
 mod state;
+mod subtitles;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
@@ -54,6 +55,7 @@ pub fn run() {
                 image_cache,
                 playing: AtomicUsize::new(0),
                 quit_when_idle: AtomicBool::new(false),
+                    now_playing: Mutex::new(None),
             });
             Ok(())
         })
@@ -102,6 +104,10 @@ pub fn run() {
             commands::hide_from_next_up,
             commands::play_item,
             commands::stop_playback,
+            commands::get_settings,
+            commands::set_autoplay,
+            commands::set_subtitle_style,
+            commands::set_subtitle_delay,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

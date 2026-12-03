@@ -3,9 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::subtitles::SubtitleStyle;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,11 +32,28 @@ pub struct Config {
     pub hidden_next_up: Vec<String>,
     /// Play the next episode when one finishes (default on).
     pub autoplay_next: Option<bool>,
+    /// Subtitle appearance per Jellyfin user id.
+    pub subtitle_styles: HashMap<String, SubtitleStyle>,
+    /// Subtitle delay in seconds per title (see `subtitles::delay_key`).
+    pub subtitle_delays: HashMap<String, f64>,
 }
 
 impl Config {
     pub fn autoplay_next(&self) -> bool {
         self.autoplay_next.unwrap_or(true)
+    }
+
+    /// Style for the signed-in user (defaults when unset).
+    pub fn subtitle_style(&self) -> SubtitleStyle {
+        self.session
+            .as_ref()
+            .and_then(|s| self.subtitle_styles.get(&s.user_id))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn subtitle_delay(&self, key: &str) -> f64 {
+        self.subtitle_delays.get(key).copied().unwrap_or(0.0)
     }
 
     pub fn path(dir: &Path) -> PathBuf {

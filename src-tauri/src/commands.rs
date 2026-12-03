@@ -8,7 +8,8 @@ use crate::error::{AppError, Result};
 use crate::jellyfin::{JellyfinClient, models::*, normalize_server_url};
 use crate::playback::PlayOptions;
 use crate::player::{Player, PlayerInfo};
-use crate::state::AppState;
+use crate::state::{AppState, NowPlaying};
+use crate::subtitles::{self, SubtitleStyle};
 use crate::{playback, platform, secrets};
 
 #[derive(Serialize)]
@@ -46,6 +47,62 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
         .filter(|i| i.series_id.as_ref().is_none_or(|s| seen_series.insert(s.clone())))
         .take(limit)
         .collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    autoplay_next: bool,
+    subtitle_style: SubtitleStyle,
+    default_subtitle_style: SubtitleStyle,
+    now_playing: Option<NowPlaying>,
+}
+
+#[tauri::command]
+pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
+    let (autoplay_next, subtitle_style) = {
+        let cfg = state.config.lock().await;
+        (cfg.autoplay_next(), cfg.subtitle_style())
+    };
+    Ok(Settings {
+        autoplay_next,
+        subtitle_style,
+        default_subtitle_style: SubtitleStyle::default(),
+        now_playing: state.now_playing.lock().await.clone(),
+    })
+}
+
+#[tauri::command]
+pub async fn set_autoplay(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    let mut cfg = state.config.lock().await;
+    cfg.autoplay_next = Some(enabled);
+    cfg.save(&state.config_dir)
+}
+
+/// Save the signed-in user's subtitle style and apply it to the player live.
+#[tauri::command]
+pub async fn set_subtitle_style(state: State<'_, AppState>, style: SubtitleStyle) -> Result<SubtitleStyle> {
+    let style = style.sanitized();
+    {
+        let mut cfg = state.config.lock().await;
+        let user = cfg.session.as_ref().map(|s| s.user_id.clone()).ok_or(AppError::NotLoggedIn)?;
+        cfg.subtitle_styles.insert(user, style.clone());
+        cfg.save(&state.config_dir)?;
+    }
+    for (name, value) in style.mpv_properties() {
+        state.player.set_property(name, value).await?;
+    }
+    Ok(style)
+}
+
+/// Change the current title's subtitle delay; the playback reporter saves it.
+#[tauri::command]
+pub async fn set_subtitle_delay(state: State<'_, AppState>, seconds: f64) -> Result<()> {
+    if state.now_playing.lock().await.is_none() {
+        return Err(AppError::Other("Nothing is playing".into()));
+    }
+    let seconds = subtitles::round_delay(seconds).clamp(-600.0, 600.0);
+    state.player.set_property("sub-delay", serde_json::json!(seconds)).await
 }
 
 #[tauri::command]

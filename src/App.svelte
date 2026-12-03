@@ -15,6 +15,7 @@
   import Library from "./views/Library.svelte";
   import Login from "./views/Login.svelte";
   import Search from "./views/Search.svelte";
+  import Settings from "./views/Settings.svelte";
 
   let booted = $state(false);
   let session = $state<SessionInfo | null>(null);
@@ -136,6 +137,7 @@
       >⌕ Search</button>
     <span class="spacer"></span>
     <span class="dim user">{session.userName} @ {session.serverName}</span>
+    <button class:active={route.name === "settings"} onclick={() => nav.root({ name: "settings" })}>Settings</button>
     <button onclick={logout}>Sign out</button>
   </nav>
   <main>
@@ -147,6 +149,8 @@
       <Detail id={route.id} onplay={play} onopen={open} />
     {:else if route.name === "search"}
       <Search onopen={open} />
+    {:else if route.name === "settings"}
+      <Settings />
     {/if}
   </main>
 {/if}

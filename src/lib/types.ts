@@ -124,3 +124,29 @@ export interface PlayOptions {
   audioIndex?: number;
   subtitleIndex?: number;
 }
+
+export interface SubtitleStyle {
+  scale: number;
+  color: string;
+  outline: number;
+  outlineColor: string;
+  background: "none" | "box";
+  backgroundOpacity: number;
+  position: number;
+  overrideAss: boolean;
+}
+
+export interface NowPlaying {
+  title: string;
+  delayTitle: string;
+  delay: number;
+  subtitlesOn: boolean;
+  imageSubtitles: boolean;
+}
+
+export interface Settings {
+  autoplayNext: boolean;
+  subtitleStyle: SubtitleStyle;
+  defaultSubtitleStyle: SubtitleStyle;
+  nowPlaying: NowPlaying | null;
+}

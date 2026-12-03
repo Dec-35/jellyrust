@@ -9,7 +9,8 @@
 - **Phase 0 — done**, except running Streamystats/Seerr (server side). Flatpak with bundled mpv builds and runs; CI workflow added.
 - **Phase 1 — mostly done.** Home (hero + Next Up + Recently Added), library grids, detail/series pages, search, image cache, keyboard/gamepad focus, TV mode, context menus. Left: Streamystats rows, a truly virtualized grid, gamepad testing in the sandbox.
 - **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
-- **Phase 3, 4 — not started.**
+- **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
+- **Phase 4 — not started.**
 
 ## Stack and architecture
 

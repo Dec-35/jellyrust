@@ -14,7 +14,8 @@ use crate::error::{AppError, Result};
 use crate::jellyfin::models::{BaseItem, MediaSource};
 use crate::jellyfin::{JellyfinClient, PlaybackReport};
 use crate::player::{ButtonKind, PlayRequest, Player, PlayerEvent, Track};
-use crate::state::AppState;
+use crate::state::{AppState, NowPlaying};
+use crate::subtitles;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 const PROGRESS_EVERY: Duration = Duration::from_secs(10);
@@ -132,6 +133,7 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         .map(|(index, codec)| client.subtitle_url(&item.id, &media_source_id, *index, codec).map(|u| u.to_string()))
         .collect::<Result<Vec<_>>>()?;
 
+    let style = state.config.lock().await.subtitle_style();
     let events = state.player.subscribe();
     state
         .player
@@ -143,6 +145,7 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
             audio: plan.audio,
             subtitle: plan.subtitle,
             sub_files,
+            options: style.mpv_properties(),
         })
         .await?;
     let markers = server_markers(&client, &item).await;
@@ -291,6 +294,25 @@ async fn hide_skip_intro(state: &AppState) {
     let _ = state.player.rebind_key("ENTER", "ignore").await;
 }
 
+/// Tell the UI what's playing (`None` once nothing is).
+async fn publish_now_playing<R: Runtime>(app: &AppHandle<R>, np: Option<NowPlaying>) {
+    let state = app.state::<AppState>();
+    *state.now_playing.lock().await = np.clone();
+    let _ = app.emit("now-playing", np);
+}
+
+async fn save_delay(state: &AppState, key: &str, seconds: f64) {
+    let mut cfg = state.config.lock().await;
+    if seconds == 0.0 {
+        cfg.subtitle_delays.remove(key);
+    } else {
+        cfg.subtitle_delays.insert(key.to_owned(), seconds);
+    }
+    if let Err(e) = cfg.save(&state.config_dir) {
+        eprintln!("[playback] saving subtitle delay failed: {e}");
+    }
+}
+
 #[derive(PartialEq)]
 enum Outcome {
     /// User stopped / replaced / closed the player.
@@ -332,6 +354,17 @@ async fn report<R: Runtime>(
     let mut dismissed = false;
     let mut outcome = Outcome::Stopped;
     let mut load_failed = false;
+    // Subtitle track codec; may change before FileLoaded.
+    let mut sub_codec: Option<String> = None;
+    let mut now = NowPlaying {
+        session: r.play_session_id.clone(),
+        title: title_of(&item),
+        delay_title: item.series_name.clone().unwrap_or_else(|| item.name.clone()),
+        delay_key: subtitles::delay_key(&item),
+        delay: 0.0,
+        subtitles_on: false,
+        image_subtitles: false,
+    };
     let mut ticker = tokio::time::interval(TICK);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -368,6 +401,13 @@ async fn report<R: Runtime>(
                     PlayerEvent::FileLoaded if !loaded => {
                         loaded = true;
                         state.playing.fetch_add(1, SeqCst);
+                        // Per-title delay, set now that the previous file's
+                        // reporter has finished (it would save it as its own).
+                        now.delay = state.config.lock().await.subtitle_delay(&now.delay_key);
+                        let _ = state.player.set_property("sub-delay", serde_json::json!(now.delay)).await;
+                        now.subtitles_on = sub_codec.is_some();
+                        now.image_subtitles = sub_codec.as_deref().is_some_and(subtitles::is_image_codec);
+                        publish_now_playing(&app, Some(now.clone())).await;
                         log("start", client.report_start(&r).await);
                         last_progress = Instant::now();
                         if autoplay {
@@ -423,6 +463,22 @@ async fn report<R: Runtime>(
                         }
                         file_chapters = Some(ch);
                     }
+                    PlayerEvent::SubDelay(d) if loaded => {
+                        let d = subtitles::round_delay(d);
+                        if d != now.delay {
+                            now.delay = d;
+                            save_delay(&state, &now.delay_key, d).await;
+                            publish_now_playing(&app, Some(now.clone())).await;
+                        }
+                    }
+                    PlayerEvent::SubCodec(c) => {
+                        sub_codec = c;
+                        if loaded {
+                            now.subtitles_on = sub_codec.is_some();
+                            now.image_subtitles = sub_codec.as_deref().is_some_and(subtitles::is_image_codec);
+                            publish_now_playing(&app, Some(now.clone())).await;
+                        }
+                    }
                     PlayerEvent::Message(m) if intro_shown && m == MSG_SKIP_INTRO => {
                         if let Some((_, end)) = markers.intro {
                             let _ = state.player.seek(end).await;
@@ -468,6 +524,12 @@ async fn report<R: Runtime>(
 
     if countdown.is_some() {
         end_countdown(&state).await;
+    }
+    if loaded {
+        let ours = state.now_playing.lock().await.as_ref().is_some_and(|n| n.session == now.session);
+        if ours {
+            publish_now_playing(&app, None).await;
+        }
     }
     if intro_shown {
         hide_skip_intro(&state).await;

@@ -7,7 +7,8 @@ export type Route =
   | { name: "home" }
   | { name: "library"; library: BaseItem }
   | { name: "item"; id: string }
-  | { name: "search" };
+  | { name: "search" }
+  | { name: "settings" };
 
 interface Entry {
   route: Route;
