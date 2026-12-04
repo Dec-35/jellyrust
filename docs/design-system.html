@@ -332,6 +332,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   <a href="#table">Tables</a>
   <a href="#settings">Settings pages</a>
   <a href="#feedback">Feedback &amp; states</a>
+  <a href="#ambient">Ambient backdrop</a>
   <a href="#copy">Writing</a>
   <a href="#migration">Migration</a>
   <label><input type="checkbox" onchange="document.documentElement.classList.toggle('tv', this.checked)" /> TV mode</label>
@@ -752,6 +753,18 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <li><b>Loading</b>: under ~300ms show nothing; rows and grids use skeleton cards in the final size; dialogs use a centered spinner + one dim line saying what's happening and, if slow, that it can take a while.</li>
     <li><b>Empty</b>: one dim sentence in the place the content would be. Hide whole rows that are empty on Home instead of showing an empty state.</li>
     <li><b>Error</b>: inline in danger color where the content would be, written for the user ("Bazarr doesn't know this title yet"), never a raw status code alone.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="ambient">
+  <h2>Ambient backdrop (Search)</h2>
+  <p class="lead">The Search page sits "underwater": a blue glow from the top of the window that darkens into <code>--bg</code> just below the search field, with slow light rays and drifting glowing dots (<code>src/components/Underwater.svelte</code>).</p>
+  <div class="specimen" style="height:200px;padding:0;overflow:hidden;background:radial-gradient(90% 75% at 50% 0%, #2f6bff59 0%, transparent 70%), linear-gradient(to bottom, #143a8c 0%, #0d1d44 45%, var(--bg) 100%)"><span class="cap">--ocean-1/2/3</span></div>
+  <ul class="rules">
+    <li>Tokens: <code>--ocean-1</code> (top glow), <code>--ocean-2</code> → <code>--ocean-3</code> → <code>--bg</code> (depth), <code>--ocean-ray</code>, <code>--ocean-glow</code>.</li>
+    <li>Motion is barely perceptible: rays sway a few degrees over tens of seconds, dots rise a few px per second. 30 fps cap, paused when hidden, a still frame with reduced motion.</li>
+    <li>Decoration only: <code>aria-hidden</code>, no pointer events, behind content. The header goes transparent over it until the page scrolls.</li>
+    <li>Only the Search page uses it, so it stays special. Don't add backdrops elsewhere without adding them here.</li>
   </ul>
 </section>
 

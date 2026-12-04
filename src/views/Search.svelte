@@ -1,5 +1,6 @@
 <script lang="ts">
   // Library search plus, with a TMDB key, titles the library doesn't have.
+  import Underwater from "../components/Underwater.svelte";
   import { taste } from "../lib/taste.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
@@ -73,6 +74,7 @@
 </script>
 
 <div class="page">
+  <Underwater />
   <div class="bar">
     <SearchIcon size={20} strokeWidth={2} />
     <!-- svelte-ignore a11y_autofocus -->
@@ -115,7 +117,8 @@
 </div>
 
 <style>
-  .page { padding: 4vh var(--pad-page) 0; }
+  /* Own stacking context: the backdrop (z-index -1) sits behind everything here. */
+  .page { position: relative; isolation: isolate; padding: 4vh var(--pad-page) 0; }
   /* The field recipe, large and floating (docs/design-system.html § Inputs). */
   .bar {
     position: sticky;

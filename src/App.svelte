@@ -75,6 +75,14 @@
     });
   });
 
+  // The Search page's backdrop shows through the header until you scroll.
+  let atTop = $state(true);
+  onMount(() => {
+    const onScroll = () => (atTop = window.scrollY < 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  });
+
   // Header Downloads button: shown once Radarr/Sonarr is set up, with the
   // number of downloads in progress.
   let downloadsOn = $state(false);
@@ -184,7 +192,7 @@
   <Login onlogin={(s) => (session = s)} />
 {:else}
   {@const route = nav.route}
-  <nav>
+  <nav class:clear={route.name === "search" && atTop}>
     {#if nav.canBack}
       <button class="icon-btn" onclick={nav.back} aria-label="Back"><ArrowLeft size={20} /></button>
     {/if}
@@ -258,7 +266,9 @@
     padding: 0 var(--pad-page);
     background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), transparent);
     white-space: nowrap;
+    transition: background var(--t-med);
   }
+  nav.clear { background: transparent; }
   nav :global(button) { background: none; }
   nav :global(button:hover) { background: var(--bg-raised); }
   .tab { height: var(--control-h); font-weight: 600; color: var(--text-dim); padding: 0 14px; }

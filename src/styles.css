@@ -67,6 +67,13 @@
   --fs-xl: 28px;
   --fs-hero: calc(var(--fs-xl) * 1.5);
 
+  /* Search page "underwater" backdrop. */
+  --ocean-1: #2f6bff59;
+  --ocean-2: #143a8c;
+  --ocean-3: #0d1d44;
+  --ocean-ray: #a9c8ff;
+  --ocean-glow: #8fb6ff;
+
   --t-fast: 120ms;
   --t-med: 200ms;
 
