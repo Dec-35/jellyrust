@@ -153,6 +153,13 @@ const TRENDING_TTL: Duration = Duration::from_secs(3600);
 /// list but carry their Jellyfin id.
 #[tauri::command]
 pub async fn get_trending(state: State<'_, AppState>, window: String) -> Result<Vec<TmdbItem>> {
+    let key = if window == "day" { "trending-day" } else { "trending-week" };
+    let list = trending_inner(&state, window).await?;
+    crate::snapshots::store(&state, key, &list).await;
+    Ok(list)
+}
+
+async fn trending_inner(state: &AppState, window: String) -> Result<Vec<TmdbItem>> {
     let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
     let cached = state.trending.lock().await.get(&window).filter(|(at, _)| at.elapsed() < TRENDING_TTL).map(|(_, l)| l.clone());
     let list = match cached {
@@ -273,6 +280,12 @@ pub struct RecRow {
 /// already watched. Cached for a few hours, or until something new is watched.
 #[tauri::command]
 pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> Result<Vec<RecRow>> {
+    let rows = recommendations_inner(&state, refresh).await?;
+    crate::snapshots::store(&state, "recommendations", &rows).await;
+    Ok(rows)
+}
+
+async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<RecRow>> {
     let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
     if let Err(e) = sync_history(&state).await {
         eprintln!("[history] sync: {e}");

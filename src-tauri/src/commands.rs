@@ -262,6 +262,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<()> {
     }
     let mut cfg = state.config.lock().await;
     if let Some(s) = cfg.session.take() {
+        state.snapshots.clear(&s.user_id);
         secrets::delete_token(&s.server_url, &s.user_id).await?;
     }
     cfg.save(&state.config_dir)
@@ -269,7 +270,9 @@ pub async fn logout(state: State<'_, AppState>) -> Result<()> {
 
 #[tauri::command]
 pub async fn get_views(state: State<'_, AppState>) -> Result<Vec<BaseItem>> {
-    state.client().await?.views().await
+    let views = state.client().await?.views().await?;
+    crate::snapshots::store(&state, "views", &views).await;
+    Ok(views)
 }
 
 #[tauri::command]
@@ -287,7 +290,9 @@ pub async fn get_home(state: State<'_, AppState>) -> Result<Home> {
     let c = state.client().await?;
     let (resume, next_up, latest) = tokio::join!(c.resume(20), c.next_up(30), c.latest(None, 24));
     let hidden = state.config.lock().await.hidden_next_up.clone();
-    Ok(Home { next_up: merge_next_up(resume?, next_up?, &hidden, 24), latest: latest? })
+    let home = Home { next_up: merge_next_up(resume?, next_up?, &hidden, 24), latest: latest? };
+    crate::snapshots::store(&state, "home", &home).await;
+    Ok(home)
 }
 
 #[tauri::command]

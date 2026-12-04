@@ -13,6 +13,7 @@ mod requests;
 mod platform;
 mod player;
 mod secrets;
+mod snapshots;
 mod state;
 mod subtitles;
 mod tmdb;
@@ -47,6 +48,7 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             let image_cache = app.path().app_cache_dir()?.join("images");
             let trailer_cache = app.path().app_cache_dir()?.join("trailers");
+            let snapshot_dir = app.path().app_cache_dir()?.join("snapshots");
             let http = reqwest::Client::builder()
                 .user_agent(concat!("JellyRust/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(10))
@@ -74,6 +76,7 @@ pub fn run() {
                     history_lock: Mutex::new(()),
                     requests_lock: Mutex::new(()),
                     posters: Default::default(),
+                    snapshots: snapshots::Snapshots::new(snapshot_dir),
                     trending: Mutex::new(Default::default()),
             });
             discover::spawn_history_sync(app.handle().clone());
@@ -147,6 +150,7 @@ pub fn run() {
             discover::disk_usage,
             discover::library_recommendations,
             discover::get_trending,
+            snapshots::get_snapshot,
             downloads::get_downloads,
             downloads::remove_download,
             downloads::search_request,

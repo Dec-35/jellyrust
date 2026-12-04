@@ -14,6 +14,7 @@
   import { menu, openMenuForFocused } from "./lib/menu.svelte";
   import { startGamepad } from "./lib/gamepad";
   import { nav } from "./lib/router.svelte";
+  import { savedThenFresh } from "./lib/snapshot";
   import { toast } from "./lib/toast.svelte";
   import type { BaseItem, PlayOptions, SessionInfo, TmdbItem } from "./lib/types";
   import { data, ui } from "./lib/ui.svelte";
@@ -67,7 +68,9 @@
 
   $effect(() => {
     if (!session) return;
-    api.views().then((v) => (views = v), (e) => toast.show(errorText(e)));
+    savedThenFresh("views", api.views(), (v) => (views = v)).catch((e) => {
+      if (!views.length) toast.show(errorText(e));
+    });
   });
 
   // Header Downloads button: shown once Radarr/Sonarr is set up, with the

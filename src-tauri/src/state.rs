@@ -38,6 +38,8 @@ pub struct AppState {
     /// TMDB poster files by "movie:id"/"tv:id" (queue items Radarr/Sonarr
     /// don't give one for).
     pub posters: Mutex<std::collections::HashMap<String, Option<String>>>,
+    /// Last-known home data per user, for an instant start.
+    pub snapshots: crate::snapshots::Snapshots,
     pub recommendations: Mutex<Option<(String, std::time::Instant, Vec<crate::discover::RecRow>)>>,
 }
 
