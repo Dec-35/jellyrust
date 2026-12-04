@@ -1,14 +1,24 @@
 // Stack router. Back restores scroll position and the previously focused card,
 // which matters for keyboard/gamepad use.
 import { tick } from "svelte";
-import type { BaseItem } from "./types";
+import type { BaseItem, TmdbItem } from "./types";
+
+/** What the Search page shows, kept on its history entry so Back restores it. */
+export interface SearchMemory {
+  term: string;
+  searched: string;
+  results: BaseItem[];
+  missing: TmdbItem[];
+  episodesScroll: number;
+}
 
 export type Route =
   | { name: "home" }
   | { name: "library"; library: BaseItem }
   | { name: "item"; id: string }
-  | { name: "search" }
+  | { name: "search"; memory?: SearchMemory }
   | { name: "settings" }
+  | { name: "downloads" }
   | { name: "tmdb"; mediaType: "movie" | "tv"; tmdbId: number };
 
 interface Entry {

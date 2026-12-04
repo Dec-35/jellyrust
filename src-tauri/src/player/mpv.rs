@@ -351,8 +351,8 @@ fn button_ass(osd_w: f64, osd_h: f64, kind: ButtonKind, fill: f64) -> String {
     // Icon (▶ or ▶▶) + label, vertically centred.
     let (tri_w, tri_h) = (20.0 * s, 24.0 * s);
     let (triangles, label) = match kind {
-        ButtonKind::NextEpisode => (1, "Next Episode"),
-        ButtonKind::SkipIntro => (2, "Skip Intro"),
+        ButtonKind::NextEpisode => (1, "Next episode"),
+        ButtonKind::SkipIntro => (2, "Skip intro"),
     };
     let icon_x = x + 30.0 * s;
     for i in 0..triangles {
@@ -411,12 +411,12 @@ mod tests {
         let ass = button_ass(1920.0, 1080.0, ButtonKind::NextEpisode, 0.5);
         // shadow, background, fill, icon, label
         assert_eq!(ass.lines().count(), 5);
-        assert!(ass.contains("Next Episode") && ass.contains("\\clip(") && ass.contains("&HEFEFEF&"));
+        assert!(ass.contains("Next episode") && ass.contains("\\clip(") && ass.contains("&HEFEFEF&"));
         assert!(!ass.contains("\\\\"), "no doubled backslashes");
         // No fill; two triangles for skip.
         let skip = button_ass(1920.0, 1080.0, ButtonKind::SkipIntro, 0.0);
         assert_eq!(skip.lines().count(), 5);
-        assert!(skip.contains("Skip Intro") && !skip.contains("\\clip("));
+        assert!(skip.contains("Skip intro") && !skip.contains("\\clip("));
         assert_eq!(ev(none, &mut last), None);
     }
 

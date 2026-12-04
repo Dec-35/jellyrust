@@ -1,6 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Captions from "@lucide/svelte/icons/captions";
+  import Check from "@lucide/svelte/icons/check";
+  import Play from "@lucide/svelte/icons/play";
   import Row from "../components/Row.svelte";
+  import TasteButtons from "../components/TasteButtons.svelte";
+  import SubtitleFinder from "../components/SubtitleFinder.svelte";
   import Trailer from "../components/Trailer.svelte";
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
@@ -31,6 +36,10 @@
   let similarMissing = $state<TmdbItem[]>([]);
   let current = ""; // id being loaded; drops stale responses
   let trailerShowing = $state(false);
+  let bazarr = $state(false);
+  /** Item the Subtitles dialog is open for. */
+  let finding = $state<{ id: string; title: string } | null>(null);
+  api.settings().then((s) => (bazarr = !!s.bazarr.url && s.bazarr.hasKey), () => {});
 
   async function load(itemId: string, soft: boolean) {
     current = itemId;
@@ -119,6 +128,18 @@
     return h ? `${h}p` : null;
   }
   const hdr = $derived(video?.videoRange === "HDR" ? (video.videoRangeType ?? "HDR") : null);
+  const IMAGE_SUBS = ["pgssub", "pgs", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub"];
+  const onlyImageSubs = $derived(subs.length > 0 && subs.every((s) => IMAGE_SUBS.includes((s.codec ?? "").toLowerCase())));
+  // Thumbs for movies and shows with a TMDB id.
+  const tasteTarget = $derived.by(() => {
+    const tmdbId = Number(item?.providerIds?.Tmdb);
+    if (!item || !tmdbId || (item.type !== "Movie" && item.type !== "Series")) return null;
+    return { mediaType: (item.type === "Movie" ? "movie" : "tv") as "movie" | "tv", tmdbId, title: item.name };
+  });
+  const canFindSubs = $derived(bazarr && (item?.type === "Movie" || item?.type === "Episode"));
+  const subsTitle = $derived(
+    item?.type === "Episode" ? `${item.seriesName ?? ""} ${episodeCode(item)}`.trim() : (item?.name ?? ""),
+  );
   const trackName = (s: MediaStream) => s.displayTitle ?? s.title ?? s.language ?? `Track ${s.index}`;
 </script>
 
@@ -163,8 +184,12 @@
           disabled={!target}
           onclick={() => target && onplay(target, item?.type === "Series" ? undefined : { audioIndex, subtitleIndex })}
         >
-          ▶ {playLabel}
+          <Play size={18} fill="currentColor" /> {playLabel}
         </button>
+        {#if canFindSubs}
+          <button onclick={() => (finding = { id: item!.id, title: subsTitle })}><Captions size={18} /> Subtitles</button>
+        {/if}
+        {#if tasteTarget}<TasteButtons {...tasteTarget} />{/if}
       </div>
       {#if item.type !== "Series" && (audio.length > 1 || subs.length)}
         <div class="tracks small">
@@ -191,6 +216,9 @@
       {:else if audio.length === 1}
         <p class="dim small">Audio: {trackName(audio[0])}</p>
       {/if}
+      {#if canFindSubs && onlyImageSubs}
+        <p class="dim small">Only image subtitles here: they can't be restyled. Text ones are a click away in Subtitles.</p>
+      {/if}
     </div>
   </section>
 
@@ -210,7 +238,7 @@
               <div class="thumb">
                 {#if thumb}<img src={thumb} alt="" loading="lazy" />{/if}
                 {#if pct > 0 && pct < 100}<div class="progress"><div style:width="{pct}%"></div></div>{/if}
-                {#if ep.userData?.played}<span class="check">✓</span>{/if}
+                {#if ep.userData?.played}<span class="check" aria-label="Watched"><Check size={14} strokeWidth={3} /></span>{/if}
               </div>
               <div class="info">
                 <div class="title">{ep.indexNumber ?? "?"}. {ep.name}</div>
@@ -218,6 +246,16 @@
                 {#if ep.overview}<p class="small ep-overview">{ep.overview}</p>{/if}
               </div>
             </button>
+            {#if bazarr}
+              <button
+                class="icon-btn ep-subs"
+                onclick={() => (finding = { id: ep.id, title: `${item!.name} ${episodeCode(ep)}` })}
+                aria-label="Subtitles for episode {ep.indexNumber ?? ''}"
+                title="Subtitles"
+              >
+                <Captions size={18} />
+              </button>
+            {/if}
           </li>
         {/each}
       </ol>
@@ -241,6 +279,10 @@
   {/if}
 
   <Row title="More like this" items={similar} onactivate={onopen} missing={similarMissing} onmissing={onopentmdb} />
+{/if}
+
+{#if finding}
+  <SubtitleFinder itemId={finding.id} title={finding.title} onclose={() => (finding = null)} />
 {/if}
 
 <style>
@@ -270,34 +312,30 @@
   .head { position: relative; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
   .head p { margin: 0; }
   .logo { max-width: min(460px, 70vw); max-height: 150px; object-fit: contain; object-position: left bottom; }
-  h1 { font-size: calc(var(--fs-xl) * 1.3); margin: 0; }
-  .link { background: none; padding: 0; color: var(--text-dim); font-weight: 600; align-self: flex-start; }
+  h1 { font-size: var(--fs-hero); line-height: 1.05; margin: 0; }
+  .link { min-height: 0; background: none; padding: 0; color: var(--text-dim); font-weight: 600; align-self: flex-start; }
   .link:hover { color: var(--text); }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
-  .badge { border: 1px solid var(--text-dim); border-radius: 4px; padding: 0 6px; font-size: 12px; font-weight: 600; }
-  .badge.hdr { border-color: #f5c84c; color: #f5c84c; }
+  .badge { font-weight: 600; }
+  .badge.hdr { color: var(--warning); }
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
-  .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .actions { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
   .tracks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
   .tracks label { display: flex; align-items: center; gap: 10px; }
-  select {
-    max-width: 320px;
-    background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: var(--radius);
-    padding: 6px 10px;
-  }
+  select { max-width: 320px; }
 
   section { margin-bottom: 28px; }
   h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
 
-  .tabs { display: flex; gap: 6px; padding: 0 var(--pad-page) 12px; overflow-x: auto; }
+  .tabs { display: flex; gap: 6px; padding: 6px var(--pad-page) 12px; margin-top: -6px; overflow-x: auto; }
   .tabs button { background: none; white-space: nowrap; }
   .tabs button.active { background: var(--bg-raised); }
   .episodes { list-style: none; margin: 0; padding: 0 var(--pad-page); display: flex; flex-direction: column; gap: 8px; }
-  .episode { display: flex; gap: 16px; width: 100%; text-align: left; padding: 8px; background: none; }
+  .episode { display: flex; align-items: flex-start; justify-content: flex-start; gap: var(--sp-4); width: 100%; text-align: left; padding: var(--sp-2) 56px var(--sp-2) var(--sp-2); background: none; }
   .episode:hover { background: var(--bg-raised); }
+  .episodes li { position: relative; }
+  .ep-subs { position: absolute; top: var(--sp-3); right: var(--sp-3); }
   .thumb {
     position: relative;
     flex: none;
@@ -308,11 +346,11 @@
     background: var(--bg-raised);
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--scrim); }
   .progress div { height: 100%; background: var(--accent); }
   .check {
-    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 999px;
-    background: var(--accent-strong); display: grid; place-items: center; font-size: 12px;
+    position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: var(--radius-pill);
+    background: var(--accent-strong); display: grid; place-items: center;
   }
   .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .title { font-weight: 600; }
@@ -328,7 +366,7 @@
 
   .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; scrollbar-width: thin; }
   .person { flex: none; width: 110px; text-align: center; }
-  .face { width: 96px; height: 96px; margin: 0 auto 6px; border-radius: 999px; overflow: hidden; background: var(--bg-raised); }
+  .face { width: 96px; height: 96px; margin: 0 auto 6px; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-raised); }
   .face img { width: 100%; height: 100%; object-fit: cover; }
   .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

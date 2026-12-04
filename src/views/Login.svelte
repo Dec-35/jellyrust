@@ -74,7 +74,7 @@
 
 <style>
   main { min-height: 100vh; display: grid; place-items: center; padding: var(--pad-page); }
-  form { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; }
+  form { width: min(380px, 100%); display: flex; flex-direction: column; gap: var(--sp-4); }
   h1 { margin: 0 0 8px; font-size: var(--fs-xl); }
   label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--text-dim); }
   .small { font-size: var(--fs-sm); margin: -6px 0 0; }

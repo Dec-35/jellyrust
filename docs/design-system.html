@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JellyRust design system</title>
+<style>
+/* ======================================================================
+   TOKENS. Mirror of src/styles.css. Items marked NEW are proposed and
+   land in styles.css once this document is approved.
+   ====================================================================== */
+:root {
+  /* Surfaces */
+  --bg: #0e1014;
+  --bg-raised: #171a21;
+  --bg-hover: #222632;
+  --border: var(--bg-hover);            /* NEW alias: 1px borders */
+  --divider: #ffffff0a;                 /* NEW: table rows, subtle lines */
+  --overlay: #0009;                     /* NEW: dialog backdrop */
+  --scrim: #000b;                       /* NEW: text-on-image chips */
+
+  /* Text */
+  --text: #e8eaf0;
+  --text-dim: #9aa1b2;
+
+  /* Accent and status */
+  --accent: #7c8cff;
+  --accent-strong: #5b6cff;
+  --success: #7fd99a;                   /* NEW (was hardcoded 8x) */
+  --success-bg: #7fd99a22;              /* NEW */
+  --warning: #f5c84c;                   /* NEW (was hardcoded 2x) */
+  --warning-bg: #f5c84c22;
+  --danger-bg: #ff6b6b22;
+  --danger: #ff6b6b;
+  --focus: #ffffff;
+
+  /* Radii */
+  --radius-sm: 6px;                     /* NEW: badges, small inner items */
+  --radius: 8px;                        /* buttons, inputs, cards, menu items */
+  --radius-lg: 14px;                    /* NEW: popovers, dialogs (was 12 and 14) */
+  --radius-pill: 999px;                 /* NEW: chips, toggles, icon buttons */
+
+  /* Spacing: 4px grid */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;   /* NEW scale */
+  --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  --gap: 16px;
+  --pad-page: 32px;
+
+  /* Elevation */
+  --shadow-1: 0 6px 20px #0006;         /* NEW: raised buttons, cards on hover */
+  --shadow-2: 0 16px 40px #000b;        /* NEW: popovers, menus, toasts */
+  --shadow-3: 0 24px 64px #000c;        /* NEW: dialogs */
+
+  /* Layers */
+  --z-header: 10;  --z-toast: 20;       /* NEW: fixed scale, nothing else */
+  --z-menu: 30;    --z-dialog: 40;
+
+  /* Sizes */
+  --card-poster: 160px;
+  --card-landscape: 280px;
+  --header-h: 56px;
+  --control-h: 40px;                    /* NEW: buttons, fields, toggles, icon buttons */
+  --control-h-lg: 52px;                 /* NEW: the search field */
+  --field-bg: var(--bg-raised);         /* NEW: every field and control track */
+  --field-border: var(--bg-hover);      /* NEW */
+  --field-border-hover: #343a4a;        /* NEW */
+  --field-pad-x: 12px;                  /* NEW */
+  --ring: 0 0 0 3px #7c8cff40;          /* NEW: focus halo for fields (with accent border) */
+
+  /* Type */
+  --font: system-ui, "Inter", "Noto Sans", sans-serif;
+  --fs-xs: 12px;                        /* NEW (was 11px and 12px literals) */
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-hero: calc(var(--fs-xl) * 1.5);  /* NEW: hero/detail titles */
+
+  /* Motion */
+  --t-fast: 120ms;                      /* NEW: hover, popover enter */
+  --t-med: 200ms;                       /* NEW: fades, image swaps */
+
+  color-scheme: dark;
+}
+:root.tv {
+  --pad-page: 56px; --card-poster: 208px; --card-landscape: 364px; --header-h: 72px;
+  --fs-xs: 14px; --fs-sm: 16px; --fs-md: 19px; --fs-lg: 26px; --fs-xl: 36px; --control-h: 52px; --control-h-lg: 64px;
+}
+
+/* ---------------- Base (same as the app) ---------------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.4 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: var(--bg-raised); border-radius: var(--radius); padding: 8px 14px; min-height: var(--control-h); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+button:hover { background: var(--bg-hover); }
+button.primary { background: var(--accent-strong); font-weight: 600; }
+button.primary:hover { background: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+/* One field recipe: input, select, search, toggle track, switch track. */
+input, select {
+  height: var(--control-h); padding: 0 var(--field-pad-x);
+  background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--radius);
+  font-size: var(--fs-md); transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+input::placeholder { color: var(--text-dim); opacity: .7; }
+input:hover, select:hover { border-color: var(--field-border-hover); }
+input:focus, select:focus, input:focus-visible, select:focus-visible { border-color: var(--accent); box-shadow: var(--ring); outline: none; }
+input:disabled, select:disabled { opacity: .5; }
+input.invalid { border-color: var(--danger); }
+select {
+  appearance: none; cursor: pointer; padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 16px;
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dim { color: var(--text-dim); }
+.error { color: var(--danger); }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.s16 { width: 16px; height: 16px; } svg.i.s20 { width: 20px; height: 20px; } svg.i.s14 { width: 14px; height: 14px; }
+
+/* ---------------- Doc layout (not part of the system) ---------------- */
+.doc { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+.toc { position: sticky; top: 0; height: 100vh; overflow: auto; padding: var(--sp-6) var(--sp-5); border-right: 1px solid var(--border); }
+.toc h1 { font-size: var(--fs-md); margin: 0 0 var(--sp-1); }
+.toc p { margin: 0 0 var(--sp-5); font-size: var(--fs-xs); }
+.toc a { display: block; color: var(--text-dim); text-decoration: none; padding: 5px 0; font-size: var(--fs-sm); }
+.toc a:hover { color: var(--text); }
+.toc label { display: flex; gap: 8px; align-items: center; margin-top: var(--sp-5); font-size: var(--fs-sm); }
+.toc input { width: auto; min-height: 0; }
+main { padding: var(--sp-6) var(--pad-page) 120px; max-width: 1180px; }
+section.doc-s { margin-bottom: var(--sp-7); }
+section.doc-s > h2 { font-size: var(--fs-xl); margin: 0 0 var(--sp-2); }
+section.doc-s > p.lead { color: var(--text-dim); max-width: 75ch; margin: 0 0 var(--sp-5); }
+h3 { font-size: var(--fs-lg); margin: var(--sp-6) 0 var(--sp-3); }
+.rules { max-width: 80ch; padding-left: 20px; margin: var(--sp-3) 0; }
+.rules li { margin: 6px 0; }
+.rules b { color: var(--text); }
+.do, .dont { font-size: var(--fs-xs); font-weight: 700; padding: 2px 8px; border-radius: var(--radius-pill); margin-right: 6px; }
+.do { background: var(--success-bg); color: var(--success); }
+.dont { background: #ff6b6b22; color: var(--danger); }
+.specimen { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--sp-5); display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: center; margin: var(--sp-3) 0; position: relative; }
+.specimen.col { flex-direction: column; align-items: stretch; }
+.specimen .cap { position: absolute; top: -9px; left: 14px; background: var(--bg); padding: 0 6px; font-size: var(--fs-xs); color: var(--text-dim); }
+code { font: 12.5px/1.4 ui-monospace, "JetBrains Mono", monospace; background: var(--bg-raised); padding: 1px 6px; border-radius: var(--radius-sm); }
+.new { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--warning); border: 1px solid #f5c84c55; border-radius: var(--radius-sm); padding: 0 5px; margin-left: 6px; vertical-align: middle; }
+table.tok { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+table.tok td, table.tok th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+table.tok th { color: var(--text-dim); font-weight: 600; }
+.sw { width: 44px; height: 28px; border-radius: var(--radius-sm); border: 1px solid #ffffff20; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-3); }
+.swatch { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--bg-raised); }
+.swatch div:first-child { height: 64px; }
+.swatch div:last-child { padding: 8px 10px; font-size: var(--fs-xs); }
+.swatch b { display: block; font-size: var(--fs-sm); }
+.bar { height: 14px; background: var(--accent-strong); border-radius: 3px; }
+
+/* ======================================================================
+   COMPONENTS (reference implementations)
+   ====================================================================== */
+
+/* Buttons */
+.ghost { background: none; }
+.ghost:hover { background: var(--bg-raised); }
+.danger { color: var(--danger); }
+.icon-btn { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: var(--radius-pill); background: none; color: var(--text-dim); }
+.icon-btn:hover { background: var(--bg-raised); color: var(--text); }
+.icon-btn.filled { background: var(--bg-hover); color: var(--text); }
+.icon-btn.filled:hover { background: var(--accent-strong); }
+.btn-lg { padding: 10px 18px; font-weight: 600; }
+.split { display: inline-flex; border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.split button { border-radius: 0; }
+.split button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.split button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: 1px solid #ffffff22; }
+
+/* Segmented toggle */
+.toggle { display: inline-flex; height: var(--control-h); padding: 3px; gap: 2px; border-radius: var(--radius); background: var(--field-bg); border: 1px solid var(--field-border); }
+.toggle button { min-height: 0; height: 100%; padding: 0 14px; border-radius: var(--radius-sm); background: none; font-size: var(--fs-sm); color: var(--text-dim); font-weight: 600; }
+.toggle button:hover { background: none; color: var(--text); }
+.toggle button.active { background: var(--bg-hover); color: var(--text); }
+.toggle.sm { height: 32px; }
+
+/* Tabs (header nav, seasons) */
+.tabs { display: flex; gap: 4px; }
+.tab { background: none; height: var(--control-h); font-weight: 600; color: var(--text-dim); border-radius: 0; }
+.tab:hover { background: none; color: var(--text); }
+.tab.active { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
+
+/* Chips, tags, badges */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 0; border-radius: var(--radius-pill); font-size: var(--fs-sm); background: var(--bg-hover); }
+.chip.ok { background: var(--success-bg); color: var(--success); }
+.chip.warn { background: var(--warning-bg); color: var(--warning); }
+.chip.err { background: var(--danger-bg); color: var(--danger); }
+button.chip:hover { background: var(--accent-strong); }
+.tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--scrim); border: 1px solid #ffffff30; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em; }
+.badge { display: inline-block; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--bg-hover); font-size: var(--fs-xs); }
+.status-ok { color: var(--success); font-weight: 600; }
+.status-warn { color: var(--warning); font-weight: 600; }
+
+/* Inputs */
+.field { position: relative; display: inline-flex; }
+.field > svg { position: absolute; left: var(--field-pad-x); top: 50%; transform: translateY(-50%); color: var(--text-dim); pointer-events: none; }
+.field > input { padding-left: calc(var(--field-pad-x) + 26px); width: 100%; }
+.field.lg > input { height: var(--control-h-lg); font-size: var(--fs-lg); padding-left: calc(var(--field-pad-x) + 34px); }
+.field.lg > svg { width: 22px; height: 22px; }
+.field.floating > input { background: #ffffff0f; border-color: #ffffff1a; backdrop-filter: blur(18px) saturate(1.3); border-radius: var(--radius-pill); box-shadow: 0 4px 16px #0003; }
+.field.floating > input:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 4px 16px #0003, var(--ring); }
+.label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--text-dim); }
+.hint { font-size: var(--fs-xs); color: var(--text-dim); }
+.hint.err { color: var(--danger); }
+.switch {
+  width: 52px; height: 28px; min-height: 0; padding: 0; position: relative;
+  background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--radius-pill);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.switch:hover { background: var(--field-bg); border-color: var(--field-border-hover); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-dim); transition: transform var(--t-fast), background var(--t-fast); }
+.switch.on, .switch.on:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+.switch.on::after { transform: translateX(24px); background: #fff; }
+
+/* Settings row */
+.set-section { width: 100%; }
+.set-section h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); }
+.set-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 48px; }
+.set-row > span:first-child { width: 200px; color: var(--text-dim); }
+.set-note { max-width: 70ch; margin: 4px 0 12px; font-size: var(--fs-sm); color: var(--text-dim); }
+
+/* Cards */
+.card { width: var(--card-poster); display: flex; flex-direction: column; gap: 6px; flex: none; }
+.art { position: relative; aspect-ratio: 2/3; border-radius: var(--radius); overflow: hidden; background: var(--bg-raised); transition: transform var(--t-fast) ease-out; }
+.art.land { aspect-ratio: 16/9; }
+.card.land { width: var(--card-landscape); }
+.card:hover .art { transform: scale(1.04); }
+.art .fake { position: absolute; inset: 0; }
+.art .tag { position: absolute; top: 8px; left: 8px; }
+.art .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; }
+.art .progress div { height: 100%; background: var(--accent); }
+.art .check { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-strong); display: grid; place-items: center; font-size: 13px; }
+.card .t { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .s { font-size: var(--fs-xs); color: var(--text-dim); }
+.card.missing .fake { filter: grayscale(.7) brightness(.75); opacity: .6; }
+.card.missing .meta { opacity: .65; }
+
+/* Row */
+.row-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.row-h h2 { font-size: var(--fs-lg); margin: 0; }
+.scroller { display: flex; gap: var(--gap); overflow-x: auto; padding: 6px 0 10px; }
+
+/* Popover / menu */
+.popover { min-width: 240px; padding: 6px; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); }
+.popover button { justify-content: flex-start; background: none; padding: 9px 10px; min-height: 0; }
+.popover button:hover { background: var(--bg-hover); }
+.popover .sep { height: 1px; background: var(--border); margin: 4px 0; }
+.meter { height: 6px; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
+.meter div { height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+
+/* Fields on raised surfaces become wells. */
+.dialog, .popover { --field-bg: var(--bg); }
+
+/* Dialog */
+.dialog-demo { position: relative; height: 360px; width: 100%; border-radius: var(--radius-lg); overflow: hidden; background: linear-gradient(135deg, #2b3a4f, #50483c); }
+.dialog-demo .bd { position: absolute; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); }
+.dialog { position: absolute; inset: 28px 48px; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-3); overflow: hidden; }
+.dialog header { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 20px 8px; }
+.dialog header h2 { margin: 0; font-size: var(--fs-lg); }
+.dialog header p { margin: 2px 0 0; font-size: var(--fs-sm); }
+.dialog .tools { display: flex; gap: 8px; align-items: center; padding: 8px 20px 12px; border-bottom: 1px solid var(--border); }
+.dialog .tools button { background: var(--bg-hover); }
+.dialog .body { flex: 1; overflow: auto; }
+
+/* Data table */
+table.data { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+table.data th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 10px 12px; border-bottom: 1px solid var(--border); }
+table.data td { padding: 8px 12px; border-bottom: 1px solid var(--divider); }
+table.data tr:hover td { background: #ffffff06; }
+table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pos { color: var(--success); } .neg { color: var(--danger); }
+
+/* Toast */
+.toast { background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 16px; box-shadow: var(--shadow-2); }
+
+/* States */
+.state { display: grid; justify-items: center; gap: 8px; padding: 32px; text-align: center; flex: 1; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skeleton { background: linear-gradient(90deg, var(--bg-raised) 0%, var(--bg-hover) 50%, var(--bg-raised) 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: var(--radius); }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* Hero */
+.hero { position: relative; height: 300px; width: 100%; border-radius: var(--radius-lg); overflow: hidden; background: linear-gradient(120deg, #6a8fb8, #2b3a4f 55%, #50483c); }
+.hero .fade { position: absolute; inset: 0; background: linear-gradient(to right, var(--bg) 8%, transparent 70%), linear-gradient(to top, var(--bg), transparent 50%); }
+.hero .content { position: absolute; left: var(--pad-page); bottom: 28px; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+.hero h1 { margin: 0; font-size: var(--fs-hero); line-height: 1.05; }
+.hero .actions { display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+  <symbol id="captions" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></symbol>
+  <symbol id="loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></symbol>
+</svg>
+
+<div class="doc">
+<nav class="toc">
+  <h1>JellyRust</h1>
+  <p class="dim">Design system · v1 · classes in <code>src/styles.css</code></p>
+  <a href="#principles">Principles</a>
+  <a href="#color">Color</a>
+  <a href="#type">Typography</a>
+  <a href="#space">Spacing &amp; layout</a>
+  <a href="#shape">Radius, elevation, layers</a>
+  <a href="#motion">Motion</a>
+  <a href="#icons">Icons</a>
+  <a href="#focus">Focus &amp; TV mode</a>
+  <a href="#buttons">Buttons</a>
+  <a href="#controls">Inputs &amp; controls</a>
+  <a href="#chips">Chips, tags, badges</a>
+  <a href="#cards">Cards &amp; rows</a>
+  <a href="#hero">Hero</a>
+  <a href="#popover">Popovers &amp; menus</a>
+  <a href="#dialog">Dialogs</a>
+  <a href="#table">Tables</a>
+  <a href="#settings">Settings pages</a>
+  <a href="#feedback">Feedback &amp; states</a>
+  <a href="#ambient">Ambient backdrop</a>
+  <a href="#copy">Writing</a>
+  <a href="#migration">Migration</a>
+  <label><input type="checkbox" onchange="document.documentElement.classList.toggle('tv', this.checked)" /> TV mode</label>
+</nav>
+
+<main>
+
+<section class="doc-s" id="principles">
+  <h2>Principles</h2>
+  <p class="lead">JellyRust is a dark, poster-first media app, used with a mouse at a desk or with a gamepad from the sofa. Everything below follows from four rules.</p>
+  <ol class="rules">
+    <li><b>Artwork leads, chrome recedes.</b> Surfaces are near-black and flat. Color comes from posters and backdrops. Only primary actions and progress use the accent.</li>
+    <li><b>One way to do each thing.</b> A popup is always the dialog component, a choice of 2–3 options is always the segmented toggle, a status is always a chip. Before adding a new pattern, check whether one here fits.</li>
+    <li><b>Tokens only.</b> No hex color, radius, shadow, z-index or font size literal in a component. If a value is missing, add a token to <code>src/styles.css</code> and to this page.</li>
+    <li><b>Reachable from a gamepad.</b> Every interactive element is a real <code>&lt;button&gt;</code>/<code>&lt;input&gt;</code>/<code>&lt;select&gt;</code>, shows the shared focus ring, and scales with TV mode. Never hide an action behind hover only.</li>
+  </ol>
+</section>
+
+<section class="doc-s" id="color">
+  <h2>Color</h2>
+  <p class="lead">Three surface steps, two text steps, one accent, three status colors. That's the whole palette.</p>
+  <h3>Surfaces</h3>
+  <div class="swatches">
+    <div class="swatch"><div style="background:var(--bg)"></div><div><b>--bg</b>#0e1014 · page</div></div>
+    <div class="swatch"><div style="background:var(--bg-raised)"></div><div><b>--bg-raised</b>#171a21 · buttons, inputs, popovers, dialogs</div></div>
+    <div class="swatch"><div style="background:var(--bg-hover)"></div><div><b>--bg-hover</b>#222632 · hover, borders, secondary fills</div></div>
+    <div class="swatch"><div style="background:var(--divider)"></div><div><b>--divider</b> <span class="new">NEW</span><br/>#ffffff0a · table rows</div></div>
+    <div class="swatch"><div style="background:linear-gradient(135deg,#6a8fb8,#50483c);position:relative"><div style="position:absolute;inset:0;background:var(--overlay)"></div></div><div><b>--overlay</b> <span class="new">NEW</span><br/>#0009 · dialog backdrop</div></div>
+    <div class="swatch"><div style="background:linear-gradient(135deg,#6a8fb8,#50483c);display:grid;place-items:center"><span class="tag">Missing</span></div><div><b>--scrim</b> <span class="new">NEW</span><br/>#000b · chips on artwork</div></div>
+  </div>
+  <h3>Text, accent, status</h3>
+  <div class="swatches">
+    <div class="swatch"><div style="background:var(--text)"></div><div><b>--text</b>#e8eaf0 · titles, values</div></div>
+    <div class="swatch"><div style="background:var(--text-dim)"></div><div><b>--text-dim</b>#9aa1b2 · labels, metadata, help</div></div>
+    <div class="swatch"><div style="background:var(--accent-strong)"></div><div><b>--accent-strong</b>#5b6cff · primary fill, active</div></div>
+    <div class="swatch"><div style="background:var(--accent)"></div><div><b>--accent</b>#7c8cff · primary hover, progress, input focus</div></div>
+    <div class="swatch"><div style="background:var(--success)"></div><div><b>--success</b> <span class="new">NEW</span><br/>#7fd99a · connected, done, positive score</div></div>
+    <div class="swatch"><div style="background:var(--warning)"></div><div><b>--warning</b> <span class="new">NEW</span><br/>#f5c84c · queued, needs attention</div></div>
+    <div class="swatch"><div style="background:var(--danger)"></div><div><b>--danger</b>#ff6b6b · errors, destructive, disk full</div></div>
+    <div class="swatch"><div style="background:var(--focus)"></div><div><b>--focus</b>#ffffff · focus ring only</div></div>
+  </div>
+  <ul class="rules">
+    <li><span class="do">Do</span>Tint a status background with the status color at ~13% alpha (<code>--success-bg</code>), text in the full color.</li>
+    <li><span class="dont">Don't</span>Use the accent for decoration, headings or icons at rest. It means "the thing to press" or "progress".</li>
+    <li><span class="dont">Don't</span>Introduce greys between the three surface steps. Use <code>--bg-hover</code> for borders.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="type">
+  <h2>Typography</h2>
+  <p class="lead">System UI font (Inter / Noto Sans fallback), line-height 1.4. Two weights: 400 and 600 (700 only for tiny uppercase labels).</p>
+  <table class="tok">
+    <tr><th>Token</th><th>Desk / TV</th><th>Use</th><th>Sample</th></tr>
+    <tr><td><code>--fs-hero</code> <span class="new">NEW</span></td><td>42 / 54</td><td>Hero and detail page title (when no logo)</td><td style="font-size:var(--fs-hero);font-weight:700;line-height:1.05">Dune</td></tr>
+    <tr><td><code>--fs-xl</code></td><td>28 / 36</td><td>Page titles (Settings, Search, Movies)</td><td style="font-size:var(--fs-xl);font-weight:600">Settings</td></tr>
+    <tr><td><code>--fs-lg</code></td><td>20 / 26</td><td>Section and row titles, dialog titles</td><td style="font-size:var(--fs-lg);font-weight:600">Continue watching</td></tr>
+    <tr><td><code>--fs-md</code></td><td>15 / 19</td><td>Body, buttons, inputs</td><td>The overview paragraph reads at this size.</td></tr>
+    <tr><td><code>--fs-sm</code></td><td>13 / 16</td><td>Metadata, card titles, help text, tables, toggles</td><td style="font-size:var(--fs-sm)" class="dim">2021 · 2h 35m · Sci-Fi</td></tr>
+    <tr><td><code>--fs-xs</code> <span class="new">NEW</span></td><td>12 / 14</td><td>Card subtitles, tags, badges, table secondary lines</td><td style="font-size:var(--fs-xs)" class="dim">Movie · 2024</td></tr>
+  </table>
+  <ul class="rules">
+    <li>Headings are 600. Section headings have no uppercase, no letter-spacing.</li>
+    <li>Truncate single-line titles with ellipsis; clamp overviews to 3 lines on cards, never on detail pages.</li>
+    <li>Numbers in columns use <code>font-variant-numeric: tabular-nums</code>.</li>
+    <li><span class="dont">Don't</span>Write <code>font-size: 11px</code> or <code>17px</code>. Pick the nearest token.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="space">
+  <h2>Spacing &amp; layout</h2>
+  <p class="lead">4px grid. Page edges use <code>--pad-page</code>; everything inside uses the scale.</p>
+  <table class="tok">
+    <tr><th>Token</th><th>px</th><th>Use</th><th></th></tr>
+    <tr><td><code>--sp-1</code></td><td>4</td><td>Icon-to-text in tight chips, toggle inner gap</td><td><div class="bar" style="width:4px"></div></td></tr>
+    <tr><td><code>--sp-2</code></td><td>8</td><td>Icon-to-label in buttons, gap between chips, list items</td><td><div class="bar" style="width:8px"></div></td></tr>
+    <tr><td><code>--sp-3</code></td><td>12</td><td>Row title → cards, between buttons in a group (use 10 only for existing action bars)</td><td><div class="bar" style="width:12px"></div></td></tr>
+    <tr><td><code>--sp-4</code> / <code>--gap</code></td><td>16</td><td>Between cards, form row gap, card padding</td><td><div class="bar" style="width:16px"></div></td></tr>
+    <tr><td><code>--sp-5</code></td><td>24</td><td>Inside dialogs and panels (20 for dialog edges is legacy, move to 24)</td><td><div class="bar" style="width:24px"></div></td></tr>
+    <tr><td><code>--sp-6</code></td><td>32</td><td>Between sections on a page; = <code>--pad-page</code> on desktop</td><td><div class="bar" style="width:32px"></div></td></tr>
+    <tr><td><code>--sp-7</code></td><td>48</td><td>Before a new page-level block (Settings groups, Cast)</td><td><div class="bar" style="width:48px"></div></td></tr>
+  </table>
+  <h3>Page anatomy</h3>
+  <ul class="rules">
+    <li><b>Header</b>: <code>--header-h</code> tall, sticky, gradient fade, no background panel. Left: Home icon, Movies, Shows tabs. Right: search icon, user icon.</li>
+    <li><b>Horizontal edges</b>: every page, row title and scroller starts at <code>--pad-page</code>. Scrollers bleed to the window edge but use <code>scroll-padding</code> so the first card aligns with titles.</li>
+    <li><b>Vertical rhythm</b>: rows are separated by 28–32px (<code>--sp-6</code>); a row title sits 12px above its cards.</li>
+    <li><b>Reading width</b>: prose (overviews, help) is capped at 70–75ch.</li>
+    <li><b>Grids</b>: library grids use <code>repeat(auto-fill, var(--card-poster))</code> with <code>--gap</code>, never fixed column counts.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="shape">
+  <h2>Radius, elevation, layers</h2>
+  <div class="specimen">
+    <span class="cap">radii</span>
+    <div style="width:80px;height:56px;background:var(--bg-hover);border-radius:var(--radius-sm);display:grid;place-items:center;font-size:12px">sm 6</div>
+    <div style="width:80px;height:56px;background:var(--bg-hover);border-radius:var(--radius);display:grid;place-items:center;font-size:12px">8</div>
+    <div style="width:80px;height:56px;background:var(--bg-hover);border-radius:var(--radius-lg);display:grid;place-items:center;font-size:12px">lg 14</div>
+    <div style="width:80px;height:40px;background:var(--bg-hover);border-radius:var(--radius-pill);display:grid;place-items:center;font-size:12px">pill</div>
+  </div>
+  <ul class="rules">
+    <li><b>8 (<code>--radius</code>)</b>: buttons, inputs, selects, cards, posters, toasts, menu items.</li>
+    <li><b>14 (<code>--radius-lg</code>)</b>: anything floating — popovers, dialogs, the hero on non-full-bleed pages.</li>
+    <li><b>pill</b>: icon buttons, chips, tags, badges, segmented toggles, the search bar, progress meters.</li>
+    <li><b>6 (<code>--radius-sm</code>)</b>: small inner things (code, badges inside tables).</li>
+  </ul>
+  <div class="specimen">
+    <span class="cap">elevation</span>
+    <div style="width:150px;height:80px;background:var(--bg-raised);border-radius:var(--radius);box-shadow:var(--shadow-1);display:grid;place-items:center;font-size:12px">shadow-1 · raised</div>
+    <div style="width:150px;height:80px;background:var(--bg-raised);border-radius:var(--radius-lg);box-shadow:var(--shadow-2);display:grid;place-items:center;font-size:12px">shadow-2 · popover</div>
+    <div style="width:150px;height:80px;background:var(--bg-raised);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);display:grid;place-items:center;font-size:12px">shadow-3 · dialog</div>
+  </div>
+  <table class="tok">
+    <tr><th>Layer</th><th>z</th><th>Contains</th></tr>
+    <tr><td><code>--z-header</code></td><td>10</td><td>Sticky header</td></tr>
+    <tr><td><code>--z-toast</code></td><td>20</td><td>Toasts, update banner</td></tr>
+    <tr><td><code>--z-menu</code></td><td>30 (+1 for panel)</td><td>Click-outside catcher at 30, popover/context menu at 31</td></tr>
+    <tr><td><code>--z-dialog</code></td><td>40 (+1 for panel)</td><td>Backdrop at 40, dialog at 41</td></tr>
+  </table>
+  <p class="dim" style="font-size:var(--fs-sm)">In-component stacking (a play button over a poster) uses 1–5 and never escapes the component.</p>
+</section>
+
+<section class="doc-s" id="motion">
+  <h2>Motion</h2>
+  <ul class="rules">
+    <li><b><code>--t-fast</code> 120ms ease-out</b>: hover color, card scale (1.04), popover enter (fade + 4px slide).</li>
+    <li><b><code>--t-med</code> 200ms</b>: image fade-in, backdrop → trailer crossfade, toggle switch.</li>
+    <li>Nothing bounces. No motion longer than 300ms except the loading spinner (1s linear) and skeleton shimmer.</li>
+    <li>Respect <code>prefers-reduced-motion</code>: drop scale and slide, keep fades.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="icons">
+  <h2>Icons</h2>
+  <p class="lead">Lucide only, imported per icon (<code>@lucide/svelte/icons/&lt;name&gt;</code>), stroke 2, <code>currentColor</code>.</p>
+  <div class="specimen">
+    <span class="cap">sizes</span>
+    <span class="dim" style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><svg class="i s14"><use href="#check"/></svg> 14 inside chips</span>
+    <span class="dim" style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><svg class="i s16"><use href="#refresh"/></svg> 16 small buttons, toolbars</span>
+    <span class="dim" style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><svg class="i"><use href="#captions"/></svg> 18 buttons, table actions</span>
+    <span class="dim" style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><svg class="i s20"><use href="#search"/></svg> 20 header, dialog close</span>
+  </div>
+  <ul class="rules">
+    <li>Icon-only buttons always have <code>aria-label</code> and a <code>title</code> tooltip.</li>
+    <li>Icon + label: icon first, 8px gap.</li>
+    <li><span class="dont">Don't</span>Mix in emoji or text glyphs (▶, ✓, ✕) for UI. Replace the existing ones with <code>play</code>/<code>check</code>/<code>x</code>.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="focus">
+  <h2>Focus &amp; TV mode</h2>
+  <div class="specimen">
+    <span class="cap">focus ring</span>
+    <button class="primary" style="outline:3px solid var(--focus);outline-offset:2px"><svg class="i"><use href="#play"/></svg> Play</button>
+    <div class="card"><div class="art" style="outline:3px solid var(--focus);outline-offset:2px"><div class="fake" style="background:linear-gradient(160deg,#6a8fb8,#2b3a4f)"></div></div><div class="meta"><div class="t">Focused card</div></div></div>
+  </div>
+  <ul class="rules">
+    <li>One ring for everything: 3px white, 2px offset (4px in TV mode). On cards it goes on the artwork, not the whole card.</li>
+    <li>Rows and dialogs are focus groups (<code>src/lib/focus.ts</code>). Dialogs and menus use <code>role="dialog"</code>/<code>role="menu"</code> so focus is trapped; Escape and Backspace close them.</li>
+    <li>The first meaningful action on a page carries <code>data-autofocus</code>.</li>
+    <li><b>TV mode</b> (toggle in the sidebar) only changes tokens: bigger type, cards, padding, control height. Components must not branch on TV mode for layout; read <code>ui.tv</code> only for image request sizes.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="buttons">
+  <h2>Buttons</h2>
+  <div class="specimen">
+    <span class="cap">variants</span>
+    <button class="primary btn-lg"><svg class="i"><use href="#play"/></svg> Resume 42:10</button>
+    <button><svg class="i"><use href="#captions"/></svg> Subtitles</button>
+    <button class="ghost">Cancel</button>
+    <button class="ghost danger"><svg class="i"><use href="#logout"/></svg> Sign out</button>
+    <button disabled>Disabled</button>
+  </div>
+  <div class="specimen">
+    <span class="cap">icon &amp; split</span>
+    <button class="icon-btn" aria-label="Search"><svg class="i s20"><use href="#search"/></svg></button>
+    <button class="icon-btn filled" aria-label="Download"><svg class="i"><use href="#download"/></svg></button>
+    <button class="icon-btn" aria-label="Close"><svg class="i s20"><use href="#x"/></svg></button>
+    <div class="split"><button class="primary"><svg class="i"><use href="#download"/></svg> Add to Radarr</button><button class="primary" aria-label="Interactive search"><svg class="i"><use href="#search"/></svg></button></div>
+  </div>
+  <table class="tok">
+    <tr><th>Variant</th><th>When</th></tr>
+    <tr><td>Primary (<code>.primary</code>)</td><td>The one main action of a page or dialog: Play, Connect, Add. At most one per view (a split button counts as one).</td></tr>
+    <tr><td>Secondary (default)</td><td>Other actions next to the primary: Subtitles, Change, Search again. Inside dialogs and toolbars use <code>--bg-hover</code> fill so it shows on <code>--bg-raised</code>.</td></tr>
+    <tr><td>Ghost (<code>.ghost</code>, <code>.ghost.danger</code>)</td><td>Header tabs, menu items, Cancel. Danger ghost for Sign out / Disconnect / Remove.</td></tr>
+    <tr><td>Icon (<code>.icon-btn</code>, <code>.icon-btn.filled</code>)</td><td>Header, dialog close, row actions (download in tables). Dim at rest, text color on hover.</td></tr>
+    <tr><td>Split</td><td>A default action plus an alternative path for the same thing (Add / Interactive search). Raised with <code>--shadow-1</code>.</td></tr>
+  </table>
+  <ul class="rules">
+    <li>Height is <code>--control-h</code>; buttons inline-flex, icon + label with 8px gap.</li>
+    <li>Busy state: keep the width, swap the icon for a spinning <code>loader-circle</code>, change the label to the gerund ("Connecting…"), disable.</li>
+    <li>Done state on per-row actions: swap for a <code>--success</code> check, don't remove the row.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="controls">
+  <h2>Inputs &amp; controls</h2>
+  <p class="lead">Every control is built from one field recipe. Text inputs, selects, the search bar, the segmented toggle and the switch track share the same fill, border, radius, height and focus treatment. They differ only in size and in what sits inside.</p>
+
+  <h3>The field recipe</h3>
+  <table class="tok">
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Height</td><td><code>--control-h</code> 40 (TV 52). Search only: <code>--control-h-lg</code> 52 (TV 64). Buttons use the same height, so fields and buttons line up in a row.</td></tr>
+    <tr><td>Fill / border</td><td><code>--field-bg</code> (= bg-raised) + 1px <code>--field-border</code> (= bg-hover)</td></tr>
+    <tr><td>Radius</td><td><code>--radius</code> 8. Inner segments 6 (<code>--radius-sm</code>). Pills: the switch and the floating Search field only.</td></tr>
+    <tr><td>Padding</td><td>0 × <code>--field-pad-x</code> 12; +26px on the side of an icon</td></tr>
+    <tr><td>Text</td><td>fs-md, placeholder in dim at 70%. Toggle labels fs-sm 600.</td></tr>
+    <tr><td>Hover</td><td>border → <code>--field-border-hover</code></td></tr>
+    <tr><td>Focus</td><td>border → <code>--accent</code> + <code>--ring</code> halo (3px accent at 25%). Replaces the white focus ring on fields only; buttons keep the white ring.</td></tr>
+    <tr><td>Disabled / invalid</td><td>opacity .5 / border <code>--danger</code> + error hint below</td></tr>
+  </table>
+
+  <h3>All controls side by side</h3>
+  <div class="specimen col">
+    <span class="cap">same height, fill, border, radius</span>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+      <input style="width:220px" placeholder="http://192.168.1.10:6767" />
+      <select style="width:180px"><option>HD-1080p</option><option>Ultra-HD</option></select>
+      <span class="field" style="width:220px"><svg class="i s16"><use href="#search"/></svg><input placeholder="Filter" /></span>
+      <div class="toggle" role="group"><button class="active">Today</button><button>This week</button></div>
+      <button class="primary">Connect</button>
+      <button>Cancel</button>
+      <button class="switch on" role="switch" aria-checked="true" aria-label="Autoplay" onclick="this.classList.toggle('on')"></button>
+    </div>
+  </div>
+
+  <h3>States</h3>
+  <div class="specimen">
+    <span class="cap">rest · hover · focus · disabled · invalid</span>
+    <input style="width:170px" placeholder="Rest" />
+    <input style="width:170px;border-color:var(--field-border-hover)" placeholder="Hover" />
+    <input style="width:170px;border-color:var(--accent);box-shadow:var(--ring)" value="Focus" />
+    <input style="width:170px" placeholder="Disabled" disabled />
+    <label class="label" style="width:200px">
+      <input class="invalid" value="htp://bazarr" />
+      <span class="hint err">That URL doesn't look like Bazarr</span>
+    </label>
+  </div>
+
+  <h3>Search field</h3>
+  <div class="specimen col">
+    <span class="cap">.field.lg.floating</span>
+    <span class="field lg floating" style="width:min(640px,100%)"><svg class="i"><use href="#search"/></svg><input placeholder="Search movies and shows" /></span>
+  </div>
+  <p class="dim" style="font-size:var(--fs-sm)">The same field, bigger, in its floating variant for the Search backdrop: a translucent blurred fill (<code>--glass-bg</code>, <code>--glass-border</code>, <code>--glass-blur</code>), a pill shape (<code>--radius-pill</code>), a faint <code>--shadow-soft</code>, and a softened accent border on focus. Same ring as every other input.</p>
+
+  <h3>Choosing a control</h3>
+  <table class="tok">
+    <tr><th>Control</th><th>Use for</th></tr>
+    <tr><td>Text input</td><td>Free text: URLs, keys (<code>type="password"</code>, placeholder "Keep the saved key" when one is stored), names.</td></tr>
+    <tr><td>Select</td><td>4+ options, or options coming from a server (quality profiles, root folders, languages, seasons in dialogs).</td></tr>
+    <tr><td>Segmented toggle</td><td>2–3 mutually exclusive views of the same content. Full height next to fields, <code>.sm</code> (32px) inline with a row title.</td></tr>
+    <tr><td>Switch</td><td>On/off settings that apply immediately: <code>&lt;button class="switch" role="switch" aria-checked&gt;</code>. No checkboxes, no On/Off button pairs.</td></tr>
+    <tr><td>Tabs</td><td>Navigation, not input: header sections and seasons. Same height as controls, underline marks the active one; no fill or border.</td></tr>
+  </table>
+  <ul class="rules">
+    <li>Labels: in Settings, the 200px label column; elsewhere, a fs-sm dim label 6px above the field (<code>.label</code>). Never use the placeholder as the label.</li>
+    <li>Placeholders show an example value.</li>
+    <li>Fields sitting on <code>--bg-raised</code> (inside dialogs and popovers) switch <code>--field-bg</code> to <code>--bg</code> so they still read as wells; border and everything else stay the same.</li>
+    <li><span class="dont">Don't</span>Style a single input differently (other shape, padding, no border). Add a variant here first.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="chips">
+  <h2>Chips, tags, badges</h2>
+  <div class="specimen">
+    <span class="cap">kinds</span>
+    <span class="chip ok"><svg class="i s14"><use href="#check"/></svg> English</span>
+    <button class="chip">Find French</button>
+    <span class="chip">Downloading · 42%</span>
+    <span class="chip warn">Searching</span>
+    <span class="chip err">Failed</span>
+    <span class="tag">Missing</span>
+    <span class="badge">SDH</span><span class="badge">forced</span>
+    <span class="status-ok">Connected</span>
+    <span class="status-warn">Downloading</span>
+  </div>
+  <ul class="rules">
+    <li><b>Chip</b> (fs-sm, pill, 6×12): a state, often one you can act on. Neutral for in-progress, <code>.ok</code> done, <code>.warn</code> waiting or needs attention, <code>.err</code> failed. Actionable chips fill with the accent on hover.</li>
+    <li><b>Tag</b> (fs-xs, scrim + hairline): a label over artwork ("Missing", "4K", "HDR").</li>
+    <li><b>Badge</b> (fs-xs, <code>--bg-hover</code>): a qualifier after text in lists and tables.</li>
+    <li><b>Status text</b>: one word in the status color, 600 weight, next to a label (Settings "Server: Connected").</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="cards">
+  <h2>Cards &amp; rows</h2>
+  <div class="specimen col">
+    <span class="cap">row</span>
+    <div class="row-h"><h2>Popular</h2><div class="toggle sm"><button class="active">Today</button><button>This week</button></div></div>
+    <div class="scroller">
+      <div class="card"><div class="art"><div class="fake" style="background:linear-gradient(160deg,#6a8fb8,#2b3a4f)"></div><div class="progress"><div style="width:40%"></div></div></div><div class="meta"><div class="t">In progress</div><div class="s">2024 · Movie</div></div></div>
+      <div class="card"><div class="art"><div class="fake" style="background:linear-gradient(160deg,#c8a46a,#50483c)"></div><span class="check">✓</span></div><div class="meta"><div class="t">Watched</div><div class="s">2019 · Movie</div></div></div>
+      <div class="card missing"><div class="art"><div class="fake" style="background:linear-gradient(160deg,#7FE8FF,#2b3a4f)"></div><span class="tag">Missing</span></div><div class="meta"><div class="t">Not in library</div><div class="s">2025 · Show</div></div></div>
+      <div class="card land"><div class="art land"><div class="fake" style="background:linear-gradient(120deg,#2b3a4f,#6a8fb8)"></div><div class="progress"><div style="width:70%"></div></div></div><div class="meta"><div class="t">Show name</div><div class="s">S2 · E5 · Episode title</div></div></div>
+    </div>
+  </div>
+  <ul class="rules">
+    <li><b>Poster</b> 2:3 at <code>--card-poster</code> for movies, shows, TMDB items. <b>Landscape</b> 16:9 at <code>--card-landscape</code> for episodes and Continue watching.</li>
+    <li>Under the art: title (fs-sm 600, one line) and subtitle (fs-xs dim): <code>year · kind</code> or <code>S1 · E2 · title</code>.</li>
+    <li>On art: progress bar (4px, accent) at the bottom, watched check top-right, tags top-left. Nothing else.</li>
+    <li><b>Missing</b> (not in library): grayscale .7, opacity .6, meta at .65, "Missing" tag. Full color on hover/focus is not used: it must stay obviously different.</li>
+    <li>Hover/focus scales the art 1.04; right-click / context button opens the context menu.</li>
+    <li>Rows: title fs-lg, optional controls right-aligned on the same line, horizontal scroll, never wrap.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="hero">
+  <h2>Hero (home and detail)</h2>
+  <div class="hero">
+    <div class="fade"></div>
+    <div class="content">
+      <h1>Title or logo</h1>
+      <span class="dim" style="font-size:var(--fs-sm)">2024 · 2h 12m · PG-13 · 4K · HDR10</span>
+      <div class="actions"><button class="primary btn-lg"><svg class="i"><use href="#play"/></svg> Play</button><button><svg class="i"><use href="#captions"/></svg> Subtitles</button></div>
+    </div>
+  </div>
+  <ul class="rules">
+    <li>Full-bleed backdrop with two fades into <code>--bg</code> (left and bottom). Text always sits on the faded area, never on raw artwork.</li>
+    <li>Prefer the logo image; fall back to the title at <code>--fs-hero</code>.</li>
+    <li>Order: title → metadata line (fs-sm dim, " · " separated) → actions → tagline/overview.</li>
+    <li>Trailer replaces the backdrop after it loads (crossfade <code>--t-med</code>), with a single small icon button bottom-right. Hovering it reveals a vertical volume slider above it.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="popover">
+  <h2>Popovers &amp; menus</h2>
+  <div class="specimen">
+    <span class="cap">user popover</span>
+    <div class="popover">
+      <div style="display:flex;gap:12px;align-items:center;padding:10px 10px 12px;border-bottom:1px solid var(--border);margin-bottom:4px"><svg class="i s20"><use href="#user"/></svg><div><div style="font-weight:600">username</div><div class="dim" style="font-size:var(--fs-sm)">server name</div></div></div>
+      <div style="padding:6px 10px 8px;font-size:var(--fs-sm);display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between"><span>/media</span><span class="dim">1.2 TB free</span></div><div class="meter"><div style="width:72%"></div></div></div>
+      <div class="sep"></div>
+      <button><svg class="i"><use href="#settings"/></svg> Settings</button>
+      <button class="danger"><svg class="i"><use href="#logout"/></svg> Sign out</button>
+    </div>
+  </div>
+  <ul class="rules">
+    <li>Anchored to its trigger, 8px away, <code>--bg-raised</code> + 1px border + <code>--shadow-2</code> + <code>--radius-lg</code>, 6px inner padding.</li>
+    <li>Items: ghost buttons, icon + label, 9×10 padding, hover <code>--bg-hover</code>. Separators are 1px <code>--border</code>.</li>
+    <li>Closes on outside click, Escape, and after any item runs. Context menus use the same component.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="dialog">
+  <h2>Dialogs</h2>
+  <div class="dialog-demo">
+    <div class="bd"></div>
+    <div class="dialog" role="dialog">
+      <header><div><h2>Subtitles</h2><p class="dim">Title · via Bazarr</p></div><button class="icon-btn" aria-label="Close"><svg class="i s20"><use href="#x"/></svg></button></header>
+      <div class="tools"><button><svg class="i s16"><use href="#search"/></svg> Search providers</button><select><option>All languages</option></select><span style="flex:1"></span><span class="dim" style="font-size:var(--fs-sm)">12 results</span></div>
+      <div class="body"><div class="state"><svg class="i spin" style="width:28px;height:28px"><use href="#loader"/></svg><p class="dim" style="margin:0">Asking subtitle providers… this can take a minute.</p></div></div>
+    </div>
+  </div>
+  <ul class="rules">
+    <li>Use for focused tasks that need more than a popover: interactive search, subtitles, confirmations with consequences.</li>
+    <li>Structure: header (title fs-lg + dim context line "Title · via Service", close icon) → optional toolbar (bordered bottom) → scrolling body. No footer unless there's a primary action.</li>
+    <li>Backdrop <code>--overlay</code> + 3px blur; panel <code>--radius-lg</code>, <code>--shadow-3</code>, inset ~6–8vh/5–8vw, max-width 1000–1200px.</li>
+    <li>Opens with focus on the first button; Escape/Backspace and backdrop click close it.</li>
+    <li>Prefer a dialog over navigating to a new page when the user will come back to where they were.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="table">
+  <h2>Tables</h2>
+  <div class="specimen col">
+    <span class="cap">results table</span>
+    <table class="data">
+      <thead><tr><th>Release</th><th>Quality</th><th class="num">Size</th><th class="num">Score</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><div>Some.Movie.2024.1080p.WEB-DL</div><div class="dim" style="font-size:var(--fs-xs)">Indexer · torrent · English</div></td><td><span class="badge">WEBDL-1080p</span></td><td class="num">4.2 GB</td><td class="num pos">+120</td><td><button class="icon-btn filled" aria-label="Download"><svg class="i"><use href="#download"/></svg></button></td></tr>
+        <tr><td><div>Some.Movie.2024.2160p.REMUX</div><div class="dim" style="font-size:var(--fs-xs)">Indexer · usenet</div></td><td><span class="badge">Remux-2160p</span></td><td class="num">58.1 GB</td><td class="num neg">-40</td><td><span class="status-ok" style="display:grid;place-items:center;width:40px"><svg class="i"><use href="#check"/></svg></span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="rules">
+    <li>fs-sm, sticky header in dim 600, rows separated by <code>--divider</code>, subtle hover.</li>
+    <li>First column: main text one line + secondary fs-xs dim line. Numbers right-aligned tabular. Action column last, icon button.</li>
+    <li>Rejected/unavailable rows: opacity .45 with the reason in danger color, hidden behind a "Show N rejected" toggle by default.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="settings">
+  <h2>Settings pages</h2>
+  <div class="specimen col">
+    <span class="cap">service section</span>
+    <div class="set-section">
+      <h2>Bazarr</h2>
+      <p class="set-note">One sentence on what this enables, then where to find the key.</p>
+      <div class="set-row"><span>URL</span><input style="width:360px" placeholder="http://192.168.1.10:6767" /></div>
+      <div class="set-row"><span>API key</span><input style="width:360px" type="password" placeholder="Keep the saved key" /></div>
+      <div class="set-row"><span></span><button class="primary">Connect</button></div>
+      <div class="set-row" style="margin-top:16px"><span>Server</span><span class="status-ok">Connected</span><span class="dim" style="font-size:var(--fs-sm)">http://… · v1.6</span><button>Change</button><button class="ghost danger">Disconnect</button></div>
+      <div class="set-row"><span>Autoplay next episode</span><button class="switch on" role="switch" aria-checked="true" onclick="this.classList.toggle('on')"></button></div>
+    </div>
+  </div>
+  <ul class="rules">
+    <li>Each group: fs-lg heading, optional note (fs-sm dim, 70ch), then rows. Groups are 36–48px apart.</li>
+    <li>Rows: 200px dim label column, control(s) after, min-height 48px, wrap on narrow windows.</li>
+    <li>Changes apply immediately (no Save button), except connection forms, which validate on Connect.</li>
+    <li>Connected services collapse to one status row with Change / Disconnect.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="feedback">
+  <h2>Feedback &amp; states</h2>
+  <div class="specimen">
+    <span class="cap">toast · loading · empty · error</span>
+    <div class="toast">Sent to the download client: Some.Movie.2024</div>
+    <div style="display:flex;gap:10px;align-items:center" class="dim"><svg class="i spin"><use href="#loader"/></svg> Searching indexers…</div>
+    <div style="display:flex;gap:var(--gap)"><div class="skeleton" style="width:100px;height:150px"></div><div class="skeleton" style="width:100px;height:150px"></div></div>
+    <p class="dim" style="margin:0">No releases found.</p>
+    <p class="error" style="margin:0">Bazarr rejected the API key</p>
+  </div>
+  <ul class="rules">
+    <li><b>Toast</b>: bottom-center, one line, 2.5s for confirmations, 4s when it says something to do. Errors from actions go in a toast.</li>
+    <li><b>Loading</b>: under ~300ms show nothing; rows and grids use skeleton cards in the final size; dialogs use a centered spinner + one dim line saying what's happening and, if slow, that it can take a while.</li>
+    <li><b>Empty</b>: one dim sentence in the place the content would be. Hide whole rows that are empty on Home instead of showing an empty state.</li>
+    <li><b>Error</b>: inline in danger color where the content would be, written for the user ("Bazarr doesn't know this title yet"), never a raw status code alone.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="ambient">
+  <h2>Ambient backdrop (Search)</h2>
+  <p class="lead">The Search page sits "underwater": a muted pool of blue light at the top centre that fades gradually into <code>--bg</code> below the search field, darker towards the sides, with slow light rays and drifting glowing dots (<code>src/components/Underwater.svelte</code>).</p>
+  <div class="specimen" style="height:200px;padding:0;overflow:hidden;background:radial-gradient(48% 85% at 50% 0%, #4a7fe066 0%, #4a7fe038 30%, #4a7fe014 62%, transparent 100%), linear-gradient(to bottom, #18284a 0%, #121a2d 40%, var(--bg) 90%)"><span class="cap">--ocean-1/2/3</span></div>
+  <ul class="rules">
+    <li>Tokens: <code>--ocean-1</code> (top glow), <code>--ocean-2</code> → <code>--ocean-3</code> → <code>--bg</code> (depth), <code>--ocean-ray</code>, <code>--ocean-glow</code>.</li>
+    <li>Motion is barely perceptible: rays sway a few degrees over tens of seconds, dots rise a few px per second. 30 fps cap, paused when hidden, a still frame with reduced motion.</li>
+    <li>Decoration only: <code>aria-hidden</code>, no pointer events, behind content. The header goes transparent over it until the page scrolls.</li>
+    <li>Only the Search page uses it, so it stays special. Don't add backdrops elsewhere without adding them here.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="copy">
+  <h2>Writing</h2>
+  <ul class="rules">
+    <li>Sentence case everywhere: "Recently added", "Interactive search", not Title Case. (Fix: "Recently Added", "Next Up".)</li>
+    <li>Buttons are verbs: Play, Add to Radarr, Connect, Find French. Not "OK" or "Submit".</li>
+    <li>Metadata joins with " · ". Episodes as <code>S1 · E2</code> in cards, <code>S01E02</code> only in technical contexts.</li>
+    <li>Name the service doing the work in context lines ("via Bazarr", "via Sonarr") so the user knows where to look when it fails.</li>
+    <li>Ellipsis character (…) for in-progress labels.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="migration">
+  <h2>Migration (after approval)</h2>
+  <p class="lead">Current drift found in <code>src/</code>, to fix in one pass, as a separate commit before the next feature.</p>
+  <table class="tok">
+    <tr><th>Found</th><th>Count</th><th>Becomes</th></tr>
+    <tr><td><code>#7fd99a</code>, <code>#7fd99a22</code></td><td>9</td><td><code>--success</code>, <code>--success-bg</code></td></tr>
+    <tr><td><code>#f5c84c</code></td><td>2</td><td><code>--warning</code></td></tr>
+    <tr><td>9 different <code>box-shadow</code> values</td><td>10</td><td><code>--shadow-1/2/3</code></td></tr>
+    <tr><td>radius 4, 6, 12, 14px literals</td><td>8</td><td><code>--radius-sm</code> / <code>--radius-lg</code>; <code>999px</code> → <code>--radius-pill</code> (25)</td></tr>
+    <tr><td><code>font-size: 11px / 12px / 17px</code></td><td>16</td><td><code>--fs-xs</code> / <code>--fs-md</code></td></tr>
+    <tr><td>ad-hoc z-index 1–41</td><td>13</td><td>layer tokens</td></tr>
+    <tr><td>backdrop <code>#0009</code>, scrims <code>#000b/#000a</code></td><td>8</td><td><code>--overlay</code>, <code>--scrim</code></td></tr>
+    <tr><td>▶ / ✓ text glyphs</td><td>3</td><td>Lucide <code>play</code> / <code>check</code></td></tr>
+    <tr><td>Title Case section names</td><td>—</td><td>Sentence case</td></tr>
+    <tr><td>Inputs, selects, search bar, toggle each styled differently (borderless fill, pill search 14px padding, pill toggle, native select arrow)</td><td>6</td><td>Field recipe: <code>--field-*</code>, <code>--control-h</code>, custom chevron, accent border + ring on focus</td></tr>
+    <tr><td>Dialog edge padding 20px</td><td>2</td><td>24px (<code>--sp-5</code>)</td></tr>
+  </table>
+  <p class="dim" style="font-size:var(--fs-sm)">Subtitle-style colors in the subtitle preview (#FFFFFF, #FFE14D…) are user-chosen values, not UI colors, and stay as they are.</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

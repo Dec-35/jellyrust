@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { api, errorText } from "./lib/api";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import DownloadIcon from "@lucide/svelte/icons/download";
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
@@ -13,10 +14,13 @@
   import { menu, openMenuForFocused } from "./lib/menu.svelte";
   import { startGamepad } from "./lib/gamepad";
   import { nav } from "./lib/router.svelte";
+  import { savedThenFresh } from "./lib/snapshot";
+  import { taste } from "./lib/taste.svelte";
   import { toast } from "./lib/toast.svelte";
   import type { BaseItem, PlayOptions, SessionInfo, TmdbItem } from "./lib/types";
   import { data, ui } from "./lib/ui.svelte";
   import Detail from "./views/Detail.svelte";
+  import Downloads from "./views/Downloads.svelte";
   import Home from "./views/Home.svelte";
   import Library from "./views/Library.svelte";
   import Login from "./views/Login.svelte";
@@ -51,6 +55,11 @@
     const unlisten = [
       listen("playback-stopped", () => data.invalidate()),
       listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
+      listen<{ title: string; itemId?: string | null }>("request-arrived", (e) => {
+        toast.show(`“${e.payload.title}” is in your library`, 5000);
+        data.invalidate();
+        void refreshDownloads();
+      }),
     ];
     return () => {
       clearTimeout(updateTimer);
@@ -60,7 +69,45 @@
 
   $effect(() => {
     if (!session) return;
-    api.views().then((v) => (views = v), (e) => toast.show(errorText(e)));
+    void taste.load();
+    savedThenFresh("views", api.views(), (v) => (views = v)).catch((e) => {
+      if (!views.length) toast.show(errorText(e));
+    });
+  });
+
+  // The Search page's backdrop shows through the header until you scroll.
+  let atTop = $state(true);
+  onMount(() => {
+    const onScroll = () => (atTop = window.scrollY < 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  });
+
+  // Header Downloads button: shown once Radarr/Sonarr is set up, with the
+  // number of downloads in progress.
+  let downloadsOn = $state(false);
+  let activeDownloads = $state(0);
+  async function refreshDownloads() {
+    try {
+      const d = await api.downloads();
+      downloadsOn = d.configured;
+      activeDownloads = d.queue.length;
+    } catch {
+      // keep the last value; the page itself shows errors
+    }
+  }
+  $effect(() => {
+    if (!session) return;
+    void refreshDownloads();
+    const t = setInterval(() => document.visibilityState === "visible" && refreshDownloads(), 30_000);
+    return () => clearInterval(t);
+  });
+  // Settings may have just connected Radarr/Sonarr: look again on the way out.
+  let lastRoute = "";
+  $effect(() => {
+    const name = nav.route.name;
+    if (lastRoute === "settings" && name !== "settings") void refreshDownloads();
+    lastRoute = name;
   });
 
   async function logout() {
@@ -145,12 +192,12 @@
   <Login onlogin={(s) => (session = s)} />
 {:else}
   {@const route = nav.route}
-  <nav>
+  <nav class:clear={route.name === "search" && atTop}>
     {#if nav.canBack}
-      <button class="icon" onclick={nav.back} aria-label="Back"><ArrowLeft size={22} strokeWidth={1.75} /></button>
+      <button class="icon-btn" onclick={nav.back} aria-label="Back"><ArrowLeft size={20} /></button>
     {/if}
-    <button class="icon" class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })} aria-label="Home">
-      <House size={22} strokeWidth={1.75} />
+    <button class="icon-btn" class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })} aria-label="Home">
+      <House size={20} />
     </button>
     {#each [{ label: "Movies", view: movies }, { label: "Shows", view: shows }] as tab (tab.label)}
       {#if tab.view}
@@ -162,9 +209,21 @@
       {/if}
     {/each}
     <span class="spacer"></span>
-    <button class="icon" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
-      <SearchIcon size={22} strokeWidth={1.75} />
+    <button class="icon-btn" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
+      <SearchIcon size={20} />
     </button>
+    {#if downloadsOn}
+      <button
+        class="icon-btn badge-host"
+        class:active={route.name === "downloads"}
+        onclick={() => nav.root({ name: "downloads" })}
+        aria-label={activeDownloads ? `Downloads (${activeDownloads} in progress)` : "Downloads"}
+        title="Downloads"
+      >
+        <DownloadIcon size={20} />
+        {#if activeDownloads}<span class="count">{activeDownloads > 9 ? "9+" : activeDownloads}</span>{/if}
+      </button>
+    {/if}
     <UserMenu {session} onsettings={() => nav.root({ name: "settings" })} onlogout={logout} />
   </nav>
   <main>
@@ -175,13 +234,15 @@
     {:else if route.name === "item"}
       <Detail id={route.id} onplay={play} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "search"}
-      <Search onopen={open} onopentmdb={openTmdb} />
+      <Search {route} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "tmdb"}
       {#key `${route.mediaType}-${route.tmdbId}`}
         <TmdbDetail mediaType={route.mediaType} tmdbId={route.tmdbId} onopentmdb={openTmdb} />
       {/key}
     {:else if route.name === "settings"}
       <Settings />
+    {:else if route.name === "downloads"}
+      <Downloads onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {/if}
   </main>
 {/if}
@@ -197,7 +258,7 @@
   nav {
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--z-header);
     height: var(--header-h);
     display: flex;
     align-items: center;
@@ -205,35 +266,44 @@
     padding: 0 var(--pad-page);
     background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), transparent);
     white-space: nowrap;
+    transition: background var(--t-med);
   }
+  nav.clear { background: transparent; }
   nav :global(button) { background: none; }
   nav :global(button:hover) { background: var(--bg-raised); }
-  .tab { font-weight: 600; color: var(--text-dim); padding: 8px 14px; }
-  .tab:hover, .tab.active { color: var(--text); }
+  .tab { height: var(--control-h); font-weight: 600; color: var(--text-dim); padding: 0 14px; }
+  .tab:hover, .tab.active { color: var(--text); background: none; }
   .tab.active { background: none; box-shadow: inset 0 -2px 0 var(--text); border-radius: 0; }
-  nav :global(.icon) {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    color: var(--text-dim);
-  }
-  nav :global(.icon:hover), nav :global(.icon.active) { color: var(--text); background: var(--bg-raised); }
+  nav :global(.icon-btn.active) { color: var(--text); background: var(--bg-raised); }
   .spacer { flex: 1; }
+  .badge-host { position: relative; }
+  .count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-strong);
+    color: #fff;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
   main { padding: 20px 0 40px; }
   .toast {
     position: fixed;
     left: 50%;
     bottom: 24px;
-    z-index: 20;
+    z-index: var(--z-toast);
     transform: translateX(-50%);
     max-width: min(600px, 90vw);
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 10px 16px;
-    box-shadow: 0 8px 24px #0008;
+    box-shadow: var(--shadow-2);
   }
 </style>

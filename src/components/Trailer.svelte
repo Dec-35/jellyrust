@@ -6,7 +6,8 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
 
-  const VOLUME = 0.15;
+  const DEFAULT_VOLUME = 0.15;
+  const saved = Number(localStorage.getItem("trailerVolume") ?? DEFAULT_VOLUME);
 
   /** `load` resolves to the downloaded trailer's path (or null: none). */
   let { load, showing = $bindable(false) }: { load: () => Promise<string | null>; showing?: boolean } = $props();
@@ -14,6 +15,12 @@
   let src = $state<string | null>(null);
   let video = $state<HTMLVideoElement | null>(null);
   let paused = $state(false);
+  let volume = $state(saved >= 0 && saved <= 1 ? saved : DEFAULT_VOLUME);
+
+  $effect(() => {
+    localStorage.setItem("trailerVolume", String(volume));
+    if (video) video.volume = volume;
+  });
 
   onMount(() => {
     let alive = true;
@@ -48,7 +55,7 @@
     {src}
     autoplay
     playsinline
-    onloadedmetadata={() => video && (video.volume = VOLUME)}
+    onloadedmetadata={() => video && (video.volume = volume)}
     onplaying={() => (showing = true)}
     onplay={() => (paused = false)}
     onpause={() => (paused = true)}
@@ -56,13 +63,23 @@
     onerror={() => (showing = false)}
   ></video>
   {#if showing}
-    <button class="toggle" onclick={toggle} aria-label={paused ? "Play trailer" : "Pause trailer"}>
-      {#if paused}
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-      {:else}
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
-      {/if}
-    </button>
+    <div class="controls">
+      <div class="volume">
+        <div class="well">
+          <!-- Arrows adjust the slider rather than moving focus. -->
+          <input type="range" min="0" max="1" step="0.05" bind:value={volume} data-nofocus aria-label="Trailer volume"
+            onkeydown={(e) => e.key.startsWith("Arrow") && e.stopPropagation()}
+            onpointerup={(e) => e.currentTarget.blur()} />
+        </div>
+      </div>
+      <button class="pp" onclick={toggle} aria-label={paused ? "Play trailer" : "Pause trailer"}>
+        {#if paused}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+        {:else}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+        {/if}
+      </button>
+    </div>
   {/if}
 {/if}
 
@@ -80,22 +97,59 @@
     pointer-events: none;
   }
   video.visible { opacity: 0.8; }
-  .toggle {
+  .controls {
     position: absolute;
     right: var(--pad-page);
     bottom: 24px;
     z-index: 1;
+  }
+  /* Sits on the button; the padding bridges the gap so hover isn't lost. */
+  .volume {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    padding-bottom: var(--sp-2);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--t-med), visibility var(--t-med);
+  }
+  .controls:hover .volume, .volume:focus-within { opacity: 1; visibility: visible; }
+  .well {
+    position: relative;
+    width: 40px;
+    height: 120px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-pill);
+    background: var(--scrim);
+  }
+  /* A horizontal slider turned upright: WebKit's own vertical one fills the
+     track from the opposite end to the handle. */
+  .well input {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 96px;
+    height: 24px;
+    margin: 0; /* WebKit's default range margin would push it off centre */
+    transform: translate(-50%, -50%) rotate(-90deg);
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .pp {
     width: 40px;
     height: 40px;
     padding: 0;
     display: grid;
     place-items: center;
-    border-radius: 999px;
-    border: 1px solid #ffffff40;
-    background: #0006;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hairline);
+    background: var(--scrim);
     opacity: 0.6;
-    transition: opacity 0.2s;
+    transition: opacity var(--t-med);
   }
-  .toggle:hover, .toggle:focus-visible { opacity: 1; background: #000a; }
-  .toggle svg { width: 18px; height: 18px; fill: #fff; }
+  .pp:hover, .pp:focus-visible { opacity: 1; background: #000d; }
+  .pp svg { width: 18px; height: 18px; fill: #fff; }
 </style>

@@ -2,6 +2,7 @@
 //! TVDB id (with an automatic search), interactive release search + grab,
 //! and download status. URLs and defaults live in config, keys in the keyring.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -217,6 +218,175 @@ fn parse_download(v: &Value) -> Option<Download> {
     })
 }
 
+/// One download in Radarr/Sonarr's queue. Episodes grabbed together (a
+/// season pack) are one entry.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueItem {
+    /// Queue record ids (one per episode for packs), for removal.
+    pub ids: Vec<i64>,
+    pub service: Service,
+    /// "movie" or "tv".
+    pub media_type: String,
+    pub tmdb_id: Option<u64>,
+    pub title: String,
+    /// "S01E02 · Title", "S01 · 10 episodes" or the year.
+    pub detail: Option<String>,
+    /// Release name.
+    pub release: String,
+    /// TMDB poster file, when known.
+    pub poster: Option<String>,
+    /// 0..=1
+    pub progress: f64,
+    pub size: f64,
+    /// downloading, queued, paused, importing, warning, failed
+    pub state: String,
+    pub message: Option<String>,
+    pub time_left: Option<String>,
+    /// Bytes per second while downloading, once measured (see `speed`).
+    pub speed: Option<f64>,
+    pub quality: Option<String>,
+    pub client: Option<String>,
+}
+
+/// Collapse a queue record's status fields into one state.
+fn queue_state(v: &Value) -> &'static str {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase();
+    let (status, tracked, tracked_state) = (s("status"), s("trackedDownloadStatus"), s("trackedDownloadState"));
+    if tracked == "error" || status == "failed" || tracked_state.starts_with("failed") {
+        "failed"
+    } else if tracked == "warning" || tracked_state == "importblocked" || status == "warning" {
+        "warning"
+    } else if tracked_state == "importpending" || tracked_state == "importing" || status == "completed" {
+        "importing"
+    } else if status == "paused" {
+        "paused"
+    } else if status == "queued" || status == "delay" || status == "downloadclientunavailable" {
+        "queued"
+    } else {
+        "downloading"
+    }
+}
+
+fn queue_message(v: &Value) -> Option<String> {
+    let err = v.get("errorMessage").and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_owned);
+    err.or_else(|| {
+        let msgs: Vec<String> = v
+            .get("statusMessages")?
+            .as_array()?
+            .iter()
+            .flat_map(|m| m.get("messages").and_then(Value::as_array).cloned().unwrap_or_default())
+            .filter_map(|m| m.as_str().map(str::to_owned))
+            .collect();
+        (!msgs.is_empty()).then(|| msgs.join(" "))
+    })
+}
+
+/// TMDB poster file from Radarr's image list (its remote URLs are TMDB's).
+fn tmdb_poster(images: Option<&Value>) -> Option<String> {
+    images?.as_array()?.iter().find_map(|i| {
+        if i.get("coverType").and_then(Value::as_str) != Some("poster") {
+            return None;
+        }
+        let url = i.get("remoteUrl").and_then(Value::as_str)?;
+        url.contains("image.tmdb.org").then(|| url.rsplit('/').next().unwrap_or_default().to_owned()).filter(|f| !f.is_empty())
+    })
+}
+
+/// Parse `GET queue` records into grouped items.
+pub fn parse_queue(service: Service, body: &Value) -> Vec<QueueItem> {
+    let records = body.get("records").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut out: Vec<QueueItem> = Vec::new();
+    let mut by_download: HashMap<String, usize> = HashMap::new();
+    let mut episodes: Vec<Vec<(i64, i64)>> = Vec::new();
+    for r in &records {
+        let Some(id) = r.get("id").and_then(Value::as_i64) else { continue };
+        let ep = r.get("episode").map(|e| {
+            (
+                e.get("seasonNumber").and_then(Value::as_i64).unwrap_or(0),
+                e.get("episodeNumber").and_then(Value::as_i64).unwrap_or(0),
+            )
+        });
+        if let Some(&i) = r.get("downloadId").and_then(Value::as_str).and_then(|d| by_download.get(d)) {
+            out[i].ids.push(id);
+            if let Some(e) = ep {
+                episodes[i].push(e);
+            }
+            continue;
+        }
+        let (media, title, tmdb_id, poster, year) = match service {
+            Service::Radarr => {
+                let m = r.get("movie");
+                (
+                    "movie",
+                    m.and_then(|m| m.get("title")).and_then(Value::as_str),
+                    m.and_then(|m| m.get("tmdbId")).and_then(Value::as_u64),
+                    tmdb_poster(m.and_then(|m| m.get("images"))),
+                    m.and_then(|m| m.get("year")).and_then(Value::as_i64),
+                )
+            }
+            Service::Sonarr => {
+                let s = r.get("series");
+                (
+                    "tv",
+                    s.and_then(|s| s.get("title")).and_then(Value::as_str),
+                    s.and_then(|s| s.get("tmdbId")).and_then(Value::as_u64).filter(|&i| i > 0),
+                    tmdb_poster(s.and_then(|s| s.get("images"))),
+                    None,
+                )
+            }
+        };
+        let release = r.get("title").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let size = r.get("size").and_then(Value::as_f64).unwrap_or(0.0);
+        let left = r.get("sizeleft").and_then(Value::as_f64).unwrap_or(0.0);
+        if let Some(d) = r.get("downloadId").and_then(Value::as_str) {
+            by_download.insert(d.to_owned(), out.len());
+        }
+        episodes.push(ep.into_iter().collect());
+        out.push(QueueItem {
+            ids: vec![id],
+            service,
+            media_type: media.to_owned(),
+            tmdb_id,
+            title: title.map_or_else(|| release.clone(), str::to_owned),
+            detail: year.map(|y| y.to_string()),
+            release,
+            poster,
+            progress: if size > 0.0 { ((size - left) / size).clamp(0.0, 1.0) } else { 0.0 },
+            size,
+            state: queue_state(r).to_owned(),
+            message: queue_message(r),
+            time_left: r.get("timeleft").and_then(Value::as_str).map(str::to_owned),
+            speed: None,
+            quality: r.pointer("/quality/quality/name").and_then(Value::as_str).map(str::to_owned),
+            client: r.get("downloadClient").and_then(Value::as_str).map(str::to_owned),
+        });
+    }
+    // Episode labels, now that packs are grouped.
+    for (item, eps) in out.iter_mut().zip(episodes) {
+        if eps.is_empty() {
+            continue;
+        }
+        let ep_title = |s: i64, e: i64| {
+            records.iter().find_map(|r| {
+                let ep = r.get("episode")?;
+                (ep.get("seasonNumber")?.as_i64()? == s && ep.get("episodeNumber")?.as_i64()? == e)
+                    .then(|| ep.get("title").and_then(Value::as_str).map(str::to_owned))
+                    .flatten()
+            })
+        };
+        item.detail = Some(match eps.as_slice() {
+            [(s, e)] => match ep_title(*s, *e) {
+                Some(t) => format!("S{s:02}E{e:02} · {t}"),
+                None => format!("S{s:02}E{e:02}"),
+            },
+            [(s, _), rest @ ..] if rest.iter().all(|(s2, _)| s2 == s) => format!("S{s:02} · {} episodes", eps.len()),
+            _ => format!("{} episodes", eps.len()),
+        });
+    }
+    out
+}
+
 #[derive(Clone)]
 pub struct ArrClient {
     http: reqwest::Client,
@@ -308,6 +478,58 @@ impl ArrClient {
             Service::Sonarr => format!("series?tvdbId={id}"),
         };
         Ok(self.get(&path).await?.as_array().and_then(|a| a.first().cloned()))
+    }
+
+    /// Radarr/Sonarr id of a title (TMDB id for Radarr, TVDB id for Sonarr).
+    pub async fn id_of(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self.find(id).await?.and_then(|v| v.get("id").and_then(Value::as_i64)))
+    }
+
+    /// Sonarr episode id from series id + season/episode numbers.
+    pub async fn episode_id(&self, series_id: i64, season: i64, episode: i64) -> Result<Option<i64>> {
+        let list = self.get(&format!("episode?seriesId={series_id}&seasonNumber={season}")).await?;
+        Ok(list.as_array().and_then(|a| {
+            a.iter()
+                .find(|e| e.get("episodeNumber").and_then(Value::as_i64) == Some(episode))
+                .and_then(|e| e.get("id").and_then(Value::as_i64))
+        }))
+    }
+
+    /// Everything in the download queue.
+    pub async fn queue(&self) -> Result<Vec<QueueItem>> {
+        let extra = match self.service {
+            Service::Radarr => "includeMovie=true",
+            Service::Sonarr => "includeSeries=true&includeEpisode=true",
+        };
+        let body = self.get(&format!("queue?page=1&pageSize=200&{extra}")).await?;
+        Ok(parse_queue(self.service, &body))
+    }
+
+    /// Ask for a new look at the download client. Left alone, the queue's
+    /// progress only moves about once a minute.
+    pub async fn refresh_queue(&self) -> Result<()> {
+        let cmd = json!({ "name": "RefreshMonitoredDownloads" });
+        self.send(self.req(reqwest::Method::POST, "command").json(&cmd)).await.map(|_| ())
+    }
+
+    /// Remove downloads from the queue and the download client. `blocklist`
+    /// also bans the release, which makes Radarr/Sonarr look for another.
+    pub async fn remove(&self, ids: &[i64], blocklist: bool) -> Result<()> {
+        let req = self
+            .req(reqwest::Method::DELETE, "queue/bulk")
+            .query(&[("removeFromClient", "true"), ("blocklist", if blocklist { "true" } else { "false" })])
+            .json(&json!({ "ids": ids }));
+        self.send(req).await.map(|_| ())
+    }
+
+    /// Start an automatic search for a title (TMDB id / TVDB id).
+    pub async fn search(&self, id: i64) -> Result<()> {
+        let arr_id = self.id_of(id).await?.ok_or_else(|| AppError::Other(format!("not in {}", self.service.name())))?;
+        let cmd = match self.service {
+            Service::Radarr => json!({ "name": "MoviesSearch", "movieIds": [arr_id] }),
+            Service::Sonarr => json!({ "name": "SeriesSearch", "seriesId": arr_id }),
+        };
+        self.send(self.req(reqwest::Method::POST, "command").json(&cmd)).await.map(|_| ())
     }
 
     pub async fn state(&self, id: i64) -> Result<ArrState> {
@@ -402,6 +624,41 @@ impl ArrClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queue_groups_packs_and_maps_states() {
+        let ep = |id: i64, e: i64, title: &str| {
+            json!({
+                "id": id, "downloadId": "PACK", "title": "Show.S01.1080p", "size": 1000.0, "sizeleft": 250.0,
+                "status": "downloading", "trackedDownloadStatus": "ok", "trackedDownloadState": "downloading",
+                "timeleft": "00:10:00", "series": { "title": "Show", "tmdbId": 42 },
+                "episode": { "seasonNumber": 1, "episodeNumber": e, "title": title },
+                "quality": { "quality": { "name": "WEBDL-1080p" } }, "downloadClient": "qbit"
+            })
+        };
+        let body = json!({ "records": [
+            ep(1, 1, "Pilot"), ep(2, 2, "Two"),
+            { "id": 3, "downloadId": "SINGLE", "title": "Show.S02E05", "size": 10.0, "sizeleft": 0.0,
+              "status": "completed", "trackedDownloadStatus": "warning", "trackedDownloadState": "importBlocked",
+              "statusMessages": [{ "title": "x", "messages": ["No files found are eligible for import"] }],
+              "series": { "title": "Show", "tmdbId": 42 }, "episode": { "seasonNumber": 2, "episodeNumber": 5, "title": "Five" } }
+        ]});
+        let q = parse_queue(Service::Sonarr, &body);
+        assert_eq!(q.len(), 2);
+        assert_eq!(q[0].ids, vec![1, 2]);
+        assert_eq!(q[0].detail.as_deref(), Some("S01 · 2 episodes"));
+        assert_eq!((q[0].state.as_str(), q[0].progress), ("downloading", 0.75));
+        assert_eq!(q[0].tmdb_id, Some(42));
+        assert_eq!(q[1].detail.as_deref(), Some("S02E05 · Five"));
+        assert_eq!(q[1].state, "warning");
+        assert_eq!(q[1].message.as_deref(), Some("No files found are eligible for import"));
+
+        let movie = json!({ "records": [{ "id": 9, "title": "Movie.2024.2160p", "size": 0.0, "status": "queued",
+            "movie": { "title": "Movie", "tmdbId": 7, "year": 2024,
+              "images": [{ "coverType": "poster", "remoteUrl": "https://image.tmdb.org/t/p/original/abc.jpg" }] } }] });
+        let m = &parse_queue(Service::Radarr, &movie)[0];
+        assert_eq!((m.state.as_str(), m.poster.as_deref(), m.detail.as_deref()), ("queued", Some("abc.jpg"), Some("2024")));
+    }
 
     #[test]
     fn normalizes_urls() {

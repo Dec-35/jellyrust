@@ -51,7 +51,7 @@
 
 <div class="wrap">
   <button
-    class="icon"
+    class="icon-btn"
     class:active={open}
     bind:this={trigger}
     onclick={() => (open ? close() : show())}
@@ -59,7 +59,7 @@
     aria-haspopup="menu"
     aria-expanded={open}
   >
-    <CircleUser size={22} strokeWidth={1.75} />
+    <CircleUser size={20} />
   </button>
 
   {#if open}
@@ -104,20 +104,20 @@
 
 <style>
   .wrap { position: relative; }
-  .backdrop { position: fixed; inset: 0; z-index: 30; }
+  .backdrop { position: fixed; inset: 0; z-index: var(--z-menu); }
   .popup {
     position: absolute;
     right: 0;
     top: calc(100% + 8px);
-    z-index: 31;
+    z-index: calc(var(--z-menu) + 1);
     min-width: 240px;
     padding: 6px;
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: 12px;
-    box-shadow: 0 16px 40px #000b;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
     animation: pop 120ms ease-out;
   }
   @keyframes pop {
@@ -129,7 +129,7 @@
     gap: 12px;
     padding: 10px 10px 12px;
     margin-bottom: 4px;
-    border-bottom: 1px solid var(--bg-hover);
+    border-bottom: 1px solid var(--border);
     color: var(--text-dim);
   }
   .name { color: var(--text); font-weight: 600; }
@@ -140,8 +140,10 @@
     gap: 10px;
     background: none;
     text-align: left;
+    justify-content: flex-start;
+    min-height: 0;
     padding: 9px 10px;
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   .popup button:hover, .popup button:focus-visible { background: var(--bg-hover); outline: none; }
   .danger { color: var(--danger); }
@@ -149,9 +151,7 @@
   .disk { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); }
   .disk-head { display: flex; align-items: center; gap: 8px; }
   .disk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meter { height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
-  .meter div { height: 100%; background: var(--accent); border-radius: 999px; }
   .meter.full div { background: var(--danger); }
-  .tiny { font-size: 12px; }
+  .tiny { font-size: var(--fs-xs); }
   .sep { height: 1px; background: var(--bg-hover); margin: 4px 0; }
 </style>

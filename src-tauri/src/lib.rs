@@ -1,17 +1,23 @@
 mod arr;
+mod bazarr;
 mod commands;
 mod discover;
+mod downloads;
 mod config;
 mod error;
 mod history;
 mod images;
 mod jellyfin;
 mod playback;
+mod requests;
 mod platform;
 mod player;
 mod secrets;
+mod snapshots;
+mod speed;
 mod state;
 mod subtitles;
+mod taste;
 mod tmdb;
 mod trailers;
 mod updates;
@@ -30,6 +36,7 @@ use crate::state::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         // A second launch focuses the existing (possibly hidden) window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             app.state::<AppState>().quit_when_idle.store(false, SeqCst);
@@ -40,9 +47,13 @@ pub fn run() {
             }
         }))
         .setup(|app| {
-            let config_dir = app.path().app_config_dir()?;
+            let config_dir = config::shared_dir(
+                platform::settings_dir(app.path().config_dir()?),
+                app.path().app_config_dir()?,
+            );
             let image_cache = app.path().app_cache_dir()?.join("images");
             let trailer_cache = app.path().app_cache_dir()?.join("trailers");
+            let snapshot_dir = app.path().app_cache_dir()?.join("snapshots");
             let http = reqwest::Client::builder()
                 .user_agent(concat!("JellyRust/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(10))
@@ -68,9 +79,14 @@ pub fn run() {
                     owned_tmdb: Mutex::new(None),
                     recommendations: Mutex::new(None),
                     history_lock: Mutex::new(()),
+                    requests_lock: Mutex::new(()),
+                    speeds: Default::default(),
+                    posters: Default::default(),
+                    snapshots: snapshots::Snapshots::new(snapshot_dir),
                     trending: Mutex::new(Default::default()),
             });
             discover::spawn_history_sync(app.handle().clone());
+            downloads::spawn_arrival_watch(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
@@ -140,6 +156,20 @@ pub fn run() {
             discover::disk_usage,
             discover::library_recommendations,
             discover::get_trending,
+            snapshots::get_snapshot,
+            taste::set_opinion,
+            taste::get_opinion,
+            taste::get_disliked,
+            downloads::get_downloads,
+            downloads::remove_download,
+            downloads::search_request,
+            downloads::forget_request,
+            bazarr::bazarr_connect,
+            bazarr::bazarr_disconnect,
+            bazarr::subtitles_overview,
+            bazarr::subtitles_search,
+            bazarr::subtitles_download,
+            bazarr::subtitles_auto,
             commands::check_update,
             commands::install_update,
         ])

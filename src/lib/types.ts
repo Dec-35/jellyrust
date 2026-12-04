@@ -25,6 +25,8 @@ export interface BaseItem {
   id: string;
   name: string;
   type: string;
+  /** External ids: "Tmdb", "Tvdb", "Imdb". */
+  providerIds?: Record<string, string>;
   mediaType?: string | null;
   collectionType?: string | null;
   overview?: string | null;
@@ -151,6 +153,7 @@ export interface Settings {
   tmdbConfigured: boolean;
   radarr: ArrSummary;
   sonarr: ArrSummary;
+  bazarr: { url: string; hasKey: boolean };
   subtitleStyle: SubtitleStyle;
   defaultSubtitleStyle: SubtitleStyle;
   nowPlaying: NowPlaying | null;
@@ -196,6 +199,86 @@ export interface TmdbDetails {
 }
 
 export type ArrService = "radarr" | "sonarr";
+
+/** One download in Radarr/Sonarr's queue (season packs grouped). */
+export interface QueueItem {
+  ids: number[];
+  service: ArrService;
+  mediaType: "movie" | "tv";
+  tmdbId?: number | null;
+  title: string;
+  detail?: string | null;
+  release: string;
+  poster?: string | null;
+  progress: number;
+  size: number;
+  state: "downloading" | "queued" | "paused" | "importing" | "warning" | "failed";
+  message?: string | null;
+  timeLeft?: string | null;
+  /** Bytes per second while downloading, once measured. */
+  speed?: number | null;
+  quality?: string | null;
+  client?: string | null;
+}
+
+/** A title requested from the app. */
+export interface RequestView {
+  mediaType: "movie" | "tv";
+  tmdbId: number;
+  arrId: number;
+  title: string;
+  poster?: string | null;
+  year?: number | null;
+  requestedAt: number;
+  arrivedAt?: number | null;
+  itemId?: string | null;
+  state: "searching" | "downloading" | "arrived";
+}
+
+export interface Downloads {
+  queue: QueueItem[];
+  requests: RequestView[];
+  errors: string[];
+  configured: boolean;
+}
+
+/** Sent with add/grab so the title shows on the Downloads page. */
+export interface RequestArg {
+  tmdbId: number;
+  arrId: number;
+  title: string;
+  poster?: string | null;
+  year?: number | null;
+}
+
+/** A subtitle language as Bazarr reports it (`code`: ISO 639-1). */
+export interface SubLang {
+  name: string;
+  code: string;
+  forced: boolean;
+  hi: boolean;
+  path?: string | null;
+}
+
+export interface SubtitleOverview {
+  current: SubLang[];
+  missing: SubLang[];
+}
+
+/** A subtitle a Bazarr provider offers. Sent back as-is to download it. */
+export interface FoundSubtitle {
+  provider: string;
+  subtitle: string;
+  language: string;
+  score: number;
+  hi: boolean;
+  forced: boolean;
+  originalFormat: boolean;
+  release: string[];
+  uploader?: string | null;
+  matches: string[];
+  mismatches: string[];
+}
 
 export interface ArrSummary {
   url: string;

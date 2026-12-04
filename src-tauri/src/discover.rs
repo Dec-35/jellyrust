@@ -21,7 +21,7 @@ const OWNED_TTL: Duration = Duration::from_secs(300);
 const RECS_TTL: Duration = Duration::from_secs(6 * 3600);
 
 /// API key for `account`, read from the keyring once per run.
-async fn api_key(state: &AppState, account: &str) -> Option<String> {
+pub async fn api_key(state: &AppState, account: &str) -> Option<String> {
     let mut keys = state.api_keys.lock().await;
     if let Some(k) = keys.get(account) {
         return k.clone();
@@ -34,7 +34,7 @@ async fn api_key(state: &AppState, account: &str) -> Option<String> {
     key
 }
 
-async fn store_key(state: &AppState, account: &str, key: Option<&str>) -> Result<()> {
+pub async fn store_key(state: &AppState, account: &str, key: Option<&str>) -> Result<()> {
     secrets::set_api_key(account, key).await?;
     state.api_keys.lock().await.insert(account.to_owned(), key.map(str::to_owned));
     Ok(())
@@ -133,7 +133,14 @@ pub async fn library_recommendations(state: State<'_, AppState>, item_id: String
     let Some(id) = item.provider_ids.get("Tmdb").and_then(|t| t.parse().ok()) else { return Ok(vec![]) };
     let (recs, owned) = tokio::join!(tmdb.recommendations(kind, id), owned(&state, &client));
     let owned = owned?;
-    Ok(recs?.into_iter().filter(|i| !owned.contains_key(&owned_key(&i.media_type, i.tmdb_id))).collect())
+    let disliked = crate::taste::load(&state).await.disliked();
+    Ok(recs?
+        .into_iter()
+        .filter(|i| {
+            let k = owned_key(&i.media_type, i.tmdb_id);
+            !owned.contains_key(&k) && !disliked.contains(&k)
+        })
+        .collect())
 }
 
 /// Background trailer for a TMDB page (same cache as library trailers).
@@ -153,6 +160,13 @@ const TRENDING_TTL: Duration = Duration::from_secs(3600);
 /// list but carry their Jellyfin id.
 #[tauri::command]
 pub async fn get_trending(state: State<'_, AppState>, window: String) -> Result<Vec<TmdbItem>> {
+    let key = if window == "day" { "trending-day" } else { "trending-week" };
+    let list = trending_inner(&state, window).await?;
+    crate::snapshots::store(&state, key, &list).await;
+    Ok(list)
+}
+
+async fn trending_inner(state: &AppState, window: String) -> Result<Vec<TmdbItem>> {
     let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
     let cached = state.trending.lock().await.get(&window).filter(|(at, _)| at.elapsed() < TRENDING_TTL).map(|(_, l)| l.clone());
     let list = match cached {
@@ -164,8 +178,10 @@ pub async fn get_trending(state: State<'_, AppState>, window: String) -> Result<
         }
     };
     let owned = owned(&state, &state.client().await?).await?;
+    let disliked = crate::taste::load(state).await.disliked();
     Ok(list
         .into_iter()
+        .filter(|i| !disliked.contains(&owned_key(&i.media_type, i.tmdb_id)))
         .map(|mut i| {
             i.library_item_id = owned.get(&owned_key(&i.media_type, i.tmdb_id)).cloned();
             i
@@ -181,6 +197,8 @@ const SYNC_EPISODES: u32 = 500;
 const RECENT_SEEDS: usize = 6;
 const OLDER_SEEDS: usize = 3;
 const FAVOURITE_SEEDS: usize = 2;
+/// Liked titles always seed recommendations (most recent first).
+const LIKED_SEEDS: usize = 3;
 
 fn user_id_of(cfg: &crate::config::Config) -> Option<String> {
     cfg.session.as_ref().map(|s| s.user_id.clone())
@@ -273,6 +291,12 @@ pub struct RecRow {
 /// already watched. Cached for a few hours, or until something new is watched.
 #[tauri::command]
 pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> Result<Vec<RecRow>> {
+    let rows = recommendations_inner(&state, refresh).await?;
+    crate::snapshots::store(&state, "recommendations", &rows).await;
+    Ok(rows)
+}
+
+async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<RecRow>> {
     let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
     if let Err(e) = sync_history(&state).await {
         eprintln!("[history] sync: {e}");
@@ -289,14 +313,32 @@ pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> R
     let (favourites, owned) = tokio::join!(client.favourite_titles(), owned(&state, &client));
     let owned = owned?;
     let watched = load_history(&state).await;
+    let taste = crate::taste::load(state).await;
+    let disliked = taste.disliked();
 
-    let mut seeds: Vec<(String, String, u64)> =
-        watched.seeds(RECENT_SEEDS, OLDER_SEEDS).into_iter().map(|e| (e.title, e.media_type, e.tmdb_id)).collect();
+    // Liked titles first, then watch history and favourites; never a title
+    // the user isn't interested in.
+    let liked: Vec<(String, String, u64)> =
+        taste.liked().into_iter().take(LIKED_SEEDS).map(|e| (e.title, e.media_type, e.tmdb_id)).collect();
+    let liked_keys: std::collections::HashSet<String> = liked.iter().map(|s| owned_key(&s.1, s.2)).collect();
+    let mut seeds = liked;
+    let mut add_seeds = |more: Vec<(String, String, u64)>, limit: usize| {
+        let mut n = 0;
+        for s in more {
+            let k = owned_key(&s.1, s.2);
+            if n < limit && !disliked.contains(&k) && !seeds.iter().any(|o| o.1 == s.1 && o.2 == s.2) {
+                seeds.push(s);
+                n += 1;
+            }
+        }
+    };
+    add_seeds(
+        watched.seeds(RECENT_SEEDS, OLDER_SEEDS).into_iter().map(|e| (e.title, e.media_type, e.tmdb_id)).collect(),
+        RECENT_SEEDS + OLDER_SEEDS,
+    );
     let mut favs = favourites.unwrap_or_default();
     fastrand::shuffle(&mut favs);
-    let extra: Vec<_> =
-        favs.into_iter().filter(|f| !seeds.iter().any(|s| s.1 == f.1 && s.2 == f.2)).take(FAVOURITE_SEEDS).collect();
-    seeds.extend(extra);
+    add_seeds(favs, FAVOURITE_SEEDS);
 
     let mut tasks = tokio::task::JoinSet::new();
     for (i, (_, kind, id)) in seeds.iter().cloned().enumerate() {
@@ -313,7 +355,7 @@ pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> R
     }
     let seen = |i: &TmdbItem| {
         let k = owned_key(&i.media_type, i.tmdb_id);
-        owned.contains_key(&k) || watched.contains(&history::key(&i.media_type, i.tmdb_id))
+        owned.contains_key(&k) || disliked.contains(&k) || watched.contains(&history::key(&i.media_type, i.tmdb_id))
     };
     let mut rows = vec![];
     let blended = tmdb::blend(&lists, &seen, 24);
@@ -323,7 +365,8 @@ pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> R
     for (seed, list) in seeds.iter().zip(&lists) {
         let items: Vec<_> = list.iter().filter(|i| !seen(i)).take(16).cloned().collect();
         if items.len() >= 6 {
-            rows.push(RecRow { title: format!("Because you watched {}", seed.0), items });
+            let why = if liked_keys.contains(&owned_key(&seed.1, seed.2)) { "liked" } else { "watched" };
+            rows.push(RecRow { title: format!("Because you {why} {}", seed.0), items });
         }
         if rows.len() >= 4 {
             break;
@@ -345,6 +388,11 @@ async fn arr(state: &AppState, service: Service) -> Result<(ArrClient, ArrConfig
         Some(k) if !cfg.url.is_empty() => Ok((ArrClient::new(state.http.clone(), service, &cfg.url, &k)?, cfg)),
         _ => Err(AppError::Other(format!("Set up {} in Settings first", service.name()))),
     }
+}
+
+/// Client for a configured Radarr/Sonarr (error if not set up).
+pub async fn arr_client(state: &AppState, service: Service) -> Result<ArrClient> {
+    arr(state, service).await.map(|(c, _)| c)
 }
 
 async fn save_arr(state: &AppState, service: Service, f: impl FnOnce(&mut ArrConfig)) -> Result<()> {
@@ -436,9 +484,17 @@ pub async fn arr_state(state: State<'_, AppState>, media_type: String, id: i64) 
 
 /// Add with the default profile/folder and start an automatic search.
 #[tauri::command]
-pub async fn arr_add(state: State<'_, AppState>, media_type: String, id: i64) -> Result<ArrState> {
+pub async fn arr_add(
+    state: State<'_, AppState>,
+    media_type: String,
+    id: i64,
+    request: Option<crate::downloads::RequestArg>,
+) -> Result<ArrState> {
     let (client, cfg) = arr(&state, Service::for_media(&media_type)?).await?;
     client.add(id, &cfg, true).await?;
+    if let Some(r) = request {
+        crate::downloads::record(&state, &media_type, r).await;
+    }
     client.state(id).await
 }
 
@@ -457,6 +513,16 @@ pub async fn arr_releases(
 }
 
 #[tauri::command]
-pub async fn arr_grab(state: State<'_, AppState>, media_type: String, guid: String, indexer_id: i64) -> Result<()> {
-    arr(&state, Service::for_media(&media_type)?).await?.0.grab(&guid, indexer_id).await
+pub async fn arr_grab(
+    state: State<'_, AppState>,
+    media_type: String,
+    guid: String,
+    indexer_id: i64,
+    request: Option<crate::downloads::RequestArg>,
+) -> Result<()> {
+    arr(&state, Service::for_media(&media_type)?).await?.0.grab(&guid, indexer_id).await?;
+    if let Some(r) = request {
+        crate::downloads::record(&state, &media_type, r).await;
+    }
+    Ok(())
 }

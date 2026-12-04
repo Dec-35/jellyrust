@@ -4,6 +4,7 @@
   import Row from "../components/Row.svelte";
   import { api, errorText } from "../lib/api";
   import { menu, type MenuAction } from "../lib/menu.svelte";
+  import { savedThenFresh } from "../lib/snapshot";
   import { toast } from "../lib/toast.svelte";
   import type { BaseItem, Home, RecRow, TmdbItem } from "../lib/types";
   import { data } from "../lib/ui.svelte";
@@ -17,7 +18,9 @@
   // TMDB recommendations (cached server-side for hours; empty without a key).
   let recs = $state<RecRow[]>([]);
   $effect(() => {
-    api.recommendations().then((r) => (recs = r), (e) => console.warn("recommendations:", e));
+    savedThenFresh("recommendations", api.recommendations(), (r) => (recs = r)).catch((e) =>
+      console.warn("recommendations:", e),
+    );
   });
 
   // TMDB trending, today or this week (choice remembered).
@@ -28,19 +31,30 @@
   $effect(() => {
     const w = trendWindow;
     localStorage.setItem("trendingWindow", w);
-    api.trending(w).then(
-      (t) => trendWindow === w && ((trending = t), (trendingLoaded = true)),
-      (e) => console.warn("trending:", e),
-    );
+    savedThenFresh(`trending-${w}`, api.trending(w), (t) => {
+      if (trendWindow === w) (trending = t), (trendingLoaded = true);
+    }).catch((e) => console.warn("trending:", e));
   });
 
   let home = $state<Home | null>(null);
   let error = $state<string | null>(null);
+  /** The server didn't answer but saved rows are on screen. */
+  let offline = $state(false);
 
-  // Loads on mount and again whenever playback stops.
+  // Loads on mount (saved copy first) and again whenever playback stops.
+  let first = true;
   $effect(() => {
     data.version;
-    api.home().then((h) => ((home = h), (error = null)), (e) => (error = errorText(e)));
+    const fresh = api.home();
+    const apply = (h: Home) => ((home = h), (error = null));
+    (first ? savedThenFresh("home", fresh, apply, (s) => (offline = s)) : fresh.then(apply)).then(
+      () => (offline = false),
+      (e) => {
+        if (home) offline = true;
+        else error = errorText(e);
+      },
+    );
+    first = false;
   });
 
   const label = (i: BaseItem) => (i.type === "Episode" && i.seriesName ? `${i.seriesName} – ${i.name}` : i.name);
@@ -73,14 +87,14 @@
     menu.open(x, y, label(i), [
       ...common(i),
       {
-        label: "Remove from Next Up",
+        label: "Remove from Next up",
         danger: true,
         run: act(async () => {
           // Clears the resume point (in-progress items); episodes are also
           // hidden until you watch further in that show.
           if (i.userData?.playbackPositionTicks) await api.resetProgress(i.id);
           if (i.type === "Episode") await api.hideFromNextUp(i.id);
-        }, `Removed “${label(i)}” from Next Up`),
+        }, `Removed “${label(i)}” from Next up`),
       },
     ]);
 
@@ -93,13 +107,20 @@
 {#if error}
   <p class="error pad">{error}</p>
 {:else if !home}
-  <p class="dim pad">Loading…</p>
+  <div class="pad loading">
+    <div class="skeleton hero-sk"></div>
+    <div class="cards">{#each [0, 1, 2, 3, 4] as i (i)}<div class="skeleton card-sk"></div>{/each}</div>
+  </div>
 {:else}
+  {#if offline}
+    <p class="chip warn offline">Can't reach the server. Showing what was here last time.</p>
+  {/if}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
-  <Row title="Next Up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
-  <Row title="Recently Added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  <div class="rows">
+  <Row arrows title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
+  <Row arrows title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
   {#snippet windowToggle()}
-    <div class="toggle" role="group" aria-label="Popular period">
+    <div class="toggle sm" role="group" aria-label="Popular period">
       {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
         <button class:active={trendWindow === w} aria-pressed={trendWindow === w} onclick={() => (trendWindow = w as Window)}>
           {label}
@@ -108,20 +129,23 @@
     </div>
   {/snippet}
   {#each recs.slice(0, 1) as row (row.title)}
-    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
   {#if trendingLoaded}
-    <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
+    <MissingRow arrows title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
   {/if}
   {#each recs.slice(1) as row (row.title)}
-    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
+  </div>
 {/if}
 
 <style>
+  .loading { display: flex; flex-direction: column; gap: var(--sp-6); }
+  .hero-sk { height: min(52vh, 520px); }
+  .cards { display: flex; gap: var(--gap); overflow: hidden; }
+  .card-sk { flex: none; width: var(--card-landscape); aspect-ratio: 16 / 9; }
+  .offline { margin: 0 var(--pad-page) var(--sp-3); }
   .pad { padding: 0 var(--pad-page); }
-  .toggle { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--bg-hover); }
-  .toggle button { padding: 5px 14px; border-radius: 999px; background: none; font-size: var(--fs-sm); color: var(--text-dim); font-weight: 600; }
-  .toggle button:hover { color: var(--text); }
-  .toggle button.active { background: var(--bg-hover); color: var(--text); }
+  .rows :global(section) { margin-bottom: var(--sp-7); }
 </style>

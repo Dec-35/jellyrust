@@ -47,19 +47,19 @@
 {/if}
 
 <style>
-  .backdrop { position: fixed; inset: 0; z-index: 30; }
+  .backdrop { position: fixed; inset: 0; z-index: var(--z-menu); }
   .menu {
     position: fixed;
-    z-index: 31;
+    z-index: calc(var(--z-menu) + 1);
     min-width: 230px;
     max-width: 340px;
     padding: 6px;
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: var(--radius);
-    box-shadow: 0 12px 32px #000a;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
   }
   .title {
     padding: 6px 10px 8px;
@@ -69,7 +69,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  button { background: none; text-align: left; padding: 8px 10px; border-radius: 6px; }
+  button { justify-content: flex-start; min-height: 0; background: none; text-align: left; padding: 9px 10px; border-radius: var(--radius-sm); }
   button:hover, button:focus-visible { background: var(--bg-hover); outline: none; }
   .danger { color: var(--danger); }
 </style>

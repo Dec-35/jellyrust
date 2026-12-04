@@ -33,9 +33,12 @@ Needs `org.flatpak.Builder` from Flathub. The first build compiles ffmpeg, libpl
 
 To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.flatpak`.
 
+## Settings
+
+Settings live in `~/.config/jellyrust/` (Windows: `%APPDATA%\jellyrust\`), outside the app, so the Flatpak and dev builds share them and removing the app or its data keeps them. `config.json.bak` is the last good save and is used if `config.json` is lost or damaged. On first launch, settings from the older per-app folder are copied over.
+
 ## Where things live (Flatpak)
 
-- Config: `~/.var/app/fr.akelio.JellyRust/config/fr.akelio.JellyRust/config.json`
 - Image cache: `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/images/`
 - Trailer cache (capped at 2 GB): `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/trailers/`
 - Jellyfin token: system keyring (Secret Service), never on disk in plain text

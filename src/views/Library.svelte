@@ -84,13 +84,13 @@
 
 <style>
   header { display: flex; margin-top: 8px; align-items: baseline; gap: 12px; padding: 0 var(--pad-page); }
-  h1 { font-size: var(--fs-xl); margin: 0 0 16px; }
+  h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-4); }
   p { padding: 0 var(--pad-page); }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, var(--card-poster));
     justify-content: space-between;
-    gap: 24px var(--gap);
+    gap: var(--sp-5) var(--gap);
     padding: 6px var(--pad-page);
   }
   .sentinel { height: 60px; display: grid; place-items: center; }

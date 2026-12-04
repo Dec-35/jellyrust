@@ -16,8 +16,13 @@ finish-args:
   - --device=dri
   # Gamepads (Flatpak >= 1.15.6; Bazzite's is newer).
   - --device=input
+  # Settings live in ~/.config/jellyrust, outside the sandbox's own data, so
+  # they survive reinstalls and are shared with other builds.
+  - --filesystem=xdg-config/jellyrust:create
   # Jellyfin token and service API keys live in the user's keyring.
   - --talk-name=org.freedesktop.secrets
+  # "Your request arrived" desktop notifications.
+  - --talk-name=org.freedesktop.Notifications
   # mpv parses numbers with the C locale.
   - --env=LC_NUMERIC=C
 

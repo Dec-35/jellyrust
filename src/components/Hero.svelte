@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Play from "@lucide/svelte/icons/play";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, logoImage } from "../lib/img";
   import type { BaseItem } from "../lib/types";
@@ -26,7 +27,7 @@
     {#if item.overview}<p class="overview">{item.overview}</p>{/if}
     <div class="actions">
       <button class="primary" data-autofocus onclick={() => onplay(item)}>
-        ▶ {pos > 0 ? `Resume ${clock(pos)}` : "Play"}
+        <Play size={18} fill="currentColor" /> {pos > 0 ? `Resume ${clock(pos)}` : "Play"}
       </button>
       <button onclick={() => onopen(item)}>More info</button>
     </div>
@@ -56,7 +57,7 @@
   }
   .content { position: relative; max-width: 640px; display: flex; flex-direction: column; gap: 12px; }
   .logo { max-width: min(460px, 70vw); max-height: 160px; object-fit: contain; object-position: left bottom; }
-  h1 { font-size: calc(var(--fs-xl) * 1.5); margin: 0; }
+  h1 { font-size: var(--fs-hero); line-height: 1.05; margin: 0; }
   .meta { margin: 0; }
   .overview {
     margin: 0;
