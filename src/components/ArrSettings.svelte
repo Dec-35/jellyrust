@@ -109,15 +109,15 @@
       <button class="primary" onclick={connect} disabled={busy || !url.trim() || (!key.trim() && !summary.hasKey)}>
         {busy ? "Connecting…" : "Connect"}
       </button>
-      {#if editing}<button onclick={() => (editing = false)}>Cancel</button>{/if}
+      {#if editing}<button class="ghost" onclick={() => (editing = false)}>Cancel</button>{/if}
     </div>
   {:else}
     <div class="row">
       <span>Server</span>
-      <span class="ok">Connected</span>
+      <span class="status-ok">Connected</span>
       <span class="dim small">{url}{options ? ` · v${options.version}` : ""}</span>
       <button onclick={() => (editing = true)}>Change</button>
-      <button onclick={disconnect}>Disconnect</button>
+      <button class="ghost danger" onclick={disconnect}>Disconnect</button>
     </div>
     {#if loadError}
       <p class="error small">{loadError}</p>
@@ -142,18 +142,11 @@
 
 <style>
   section { margin-bottom: 36px; }
-  h2 { font-size: var(--fs-lg); margin: 0 0 8px; }
+  h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); }
   .small { font-size: var(--fs-sm); }
-  .note { max-width: 70ch; margin: 4px 0 12px; }
+  .note { max-width: 70ch; margin: var(--sp-1) 0 var(--sp-3); }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 48px; }
   .row > span:first-child { width: 200px; color: var(--text-dim); }
   .wide { width: 360px; max-width: 100%; }
-  .ok { color: #7fd99a; font-weight: 600; }
-  select {
-    min-width: 240px;
-    background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: var(--radius);
-    padding: 8px 10px;
-  }
+  select { min-width: 240px; }
 </style>

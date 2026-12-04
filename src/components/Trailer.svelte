@@ -56,7 +56,7 @@
     onerror={() => (showing = false)}
   ></video>
   {#if showing}
-    <button class="toggle" onclick={toggle} aria-label={paused ? "Play trailer" : "Pause trailer"}>
+    <button class="pp" onclick={toggle} aria-label={paused ? "Play trailer" : "Pause trailer"}>
       {#if paused}
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
       {:else}
@@ -80,7 +80,7 @@
     pointer-events: none;
   }
   video.visible { opacity: 0.8; }
-  .toggle {
+  .pp {
     position: absolute;
     right: var(--pad-page);
     bottom: 24px;
@@ -90,12 +90,12 @@
     padding: 0;
     display: grid;
     place-items: center;
-    border-radius: 999px;
-    border: 1px solid #ffffff40;
-    background: #0006;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hairline);
+    background: var(--scrim);
     opacity: 0.6;
-    transition: opacity 0.2s;
+    transition: opacity var(--t-med);
   }
-  .toggle:hover, .toggle:focus-visible { opacity: 1; background: #000a; }
-  .toggle svg { width: 18px; height: 18px; fill: #fff; }
+  .pp:hover, .pp:focus-visible { opacity: 1; background: #000d; }
+  .pp svg { width: 18px; height: 18px; fill: #fff; }
 </style>

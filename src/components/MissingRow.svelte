@@ -30,8 +30,8 @@
 {/if}
 
 <style>
-  section { margin-bottom: 28px; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad-page); margin: 0 0 12px; }
+  section { margin-bottom: var(--sp-6); }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: 0 var(--pad-page); margin: 0 0 var(--sp-3); }
   h2 { font-size: var(--fs-lg); margin: 0; }
   .scroller:empty { min-height: calc(var(--card-poster) * 1.5 + 50px); }
   .scroller {

@@ -96,10 +96,10 @@
   <p class="dim pad">Loading…</p>
 {:else}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
-  <Row title="Next Up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
-  <Row title="Recently Added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  <Row title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
+  <Row title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
   {#snippet windowToggle()}
-    <div class="toggle" role="group" aria-label="Popular period">
+    <div class="toggle sm" role="group" aria-label="Popular period">
       {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
         <button class:active={trendWindow === w} aria-pressed={trendWindow === w} onclick={() => (trendWindow = w as Window)}>
           {label}
@@ -120,8 +120,4 @@
 
 <style>
   .pad { padding: 0 var(--pad-page); }
-  .toggle { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--bg-hover); }
-  .toggle button { padding: 5px 14px; border-radius: 999px; background: none; font-size: var(--fs-sm); color: var(--text-dim); font-weight: 600; }
-  .toggle button:hover { color: var(--text); }
-  .toggle button.active { background: var(--bg-hover); color: var(--text); }
 </style>

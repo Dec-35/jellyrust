@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Check from "@lucide/svelte/icons/check";
   import { cardImage, type Shape } from "../lib/img";
   import { ui } from "../lib/ui.svelte";
   import { episodeCode, years } from "../lib/format";
@@ -39,7 +40,7 @@
     {#if progress > 0 && progress < 100}
       <div class="progress"><div style:width="{progress}%"></div></div>
     {/if}
-    {#if item.userData?.played}<span class="badge">✓</span>{/if}
+    {#if item.userData?.played}<span class="check" aria-label="Watched"><Check size={14} strokeWidth={3} /></span>{/if}
   </div>
   <div class="meta">
     <div class="title">{title}</div>
@@ -55,6 +56,9 @@
     padding: 0;
     background: none;
     text-align: left;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 0;
     flex: none;
     content-visibility: auto;
     contain-intrinsic-size: auto 280px;
@@ -88,22 +92,22 @@
     color: var(--text-dim);
     font-size: var(--fs-sm);
   }
-  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--scrim); }
   .progress div { height: 100%; background: var(--accent); }
-  .badge {
+  .check {
     position: absolute;
-    top: 6px;
-    right: 6px;
+    top: 8px;
+    right: 8px;
     background: var(--accent-strong);
-    border-radius: 999px;
-    width: 22px;
-    height: 22px;
+    border-radius: var(--radius-pill);
+    width: 24px;
+    height: 24px;
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
   .meta { min-width: 0; }
   .title, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { font-size: var(--fs-sm); font-weight: 600; }
-  .sub { font-size: 12px; }
+  .sub { font-size: var(--fs-xs); }
 </style>

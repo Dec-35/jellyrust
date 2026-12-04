@@ -33,8 +33,8 @@
 {/if}
 
 <style>
-  section { margin-bottom: 28px; }
-  h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
+  section { margin-bottom: var(--sp-6); }
+  h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-3); padding: 0 var(--pad-page); }
   .scroller {
     display: flex;
     gap: var(--gap);

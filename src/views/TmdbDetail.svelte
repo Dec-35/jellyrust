@@ -116,7 +116,7 @@
       <Trailer load={() => api.prepareTmdbTrailer(mediaType, tmdbId)} bind:showing={trailerShowing} />
     {/if}
     <div class="head">
-      <span class="missing">Not in your library</span>
+      <span class="tag missing">Not in your library</span>
       <h1>{details.title}</h1>
       <p class="meta">{#each meta as m, i (i)}<span>{m}</span>{/each}</p>
       {#if details.genres.length}<p class="dim">{details.genres.join(" · ")}</p>{/if}
@@ -192,7 +192,7 @@
 <style>
   .pad { padding: 0 var(--pad-page); }
   .small { font-size: var(--fs-sm); }
-  .tiny { font-size: 12px; }
+  .tiny { font-size: var(--fs-xs); }
   .hero {
     position: relative;
     margin: calc(-1 * var(--header-h) - 20px) 0 16px;
@@ -217,24 +217,16 @@
   .bg.faded { opacity: 0; }
   .head { position: relative; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
   .head p { margin: 0; }
-  h1 { font-size: calc(var(--fs-xl) * 1.3); margin: 0; }
-  .missing {
-    align-self: flex-start;
-    padding: 2px 10px;
-    border-radius: 999px;
-    border: 1px solid #ffffff40;
-    background: #0008;
-    font-size: 12px;
-    font-weight: 600;
-  }
+  h1 { font-size: var(--fs-hero); line-height: 1.05; margin: 0; }
+  .missing { align-self: flex-start; }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; }
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
-  .actions { margin-top: 6px; }
+  .actions { margin-top: var(--sp-2); }
 
   /* Split button: main action + interactive search, joined. */
-  .split { display: inline-flex; border-radius: var(--radius); box-shadow: 0 6px 20px #0006; }
-  .split button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; font-weight: 600; }
+  .split { display: inline-flex; border-radius: var(--radius); box-shadow: var(--shadow-1); }
+  .split button { padding: 10px 16px; font-weight: 600; }
   .main {
     position: relative;
     overflow: hidden;
@@ -245,21 +237,21 @@
   .main:disabled { opacity: 1; cursor: default; background: color-mix(in srgb, var(--accent-strong) 55%, var(--bg-raised)); }
   .main .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: #fff; transition: width 0.5s; }
   .side {
-    background: var(--bg-hover);
+    background: var(--accent-strong);
     border-radius: 0 var(--radius) var(--radius) 0;
-    border-left: 1px solid #0006;
+    border-left: 1px solid #ffffff22;
   }
-  .side:hover:not(:disabled) { background: #2d3242; }
+  .side:hover:not(:disabled) { background: var(--accent); }
 
-  .people h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
-  .people { margin-bottom: 28px; }
+  .people h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-3); padding: 0 var(--pad-page); }
+  .people { margin-bottom: var(--sp-6); }
   .scroller { display: flex; gap: var(--gap); overflow-x: auto; padding: 6px var(--pad-page) 10px; scrollbar-width: thin; }
   .person { width: 110px; flex: none; text-align: center; }
   .face {
     width: 96px;
     height: 96px;
     margin: 0 auto 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     overflow: hidden;
     background: var(--bg-raised);
     display: grid;

@@ -1,4 +1,5 @@
-/* Design tokens. Keep every color/size here so the UI stays consistent. */
+/* Design tokens. Keep every color/size here so the UI stays consistent.
+   Rules and components: docs/design-system.html. */
 :root {
   --bg: #0e1014;
   --bg-raised: #171a21;
@@ -7,21 +8,66 @@
   --text-dim: #9aa1b2;
   --accent: #7c8cff;
   --accent-strong: #5b6cff;
+  --success: #7fd99a;
+  --success-bg: #7fd99a22;
+  --warning: #f5c84c;
   --danger: #ff6b6b;
+  --danger-bg: #ff6b6b22;
   --focus: #ffffff;
 
+  --border: var(--bg-hover);
+  --divider: #ffffff0a;
+  --row-hover: #ffffff06;
+  --overlay: #0009;
+  --scrim: #000b;
+  --hairline: #ffffff30;
+
+  --radius-sm: 6px;
   --radius: 8px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
   --gap: 16px;
   --pad-page: 32px;
+
+  --shadow-1: 0 6px 20px #0006;
+  --shadow-2: 0 16px 40px #000b;
+  --shadow-3: 0 24px 64px #000c;
+
+  --z-header: 10;
+  --z-toast: 20;
+  --z-menu: 30;
+  --z-dialog: 40;
+
   --card-poster: 160px;
   --card-landscape: 280px;
   --header-h: 56px;
+  --control-h: 40px;
+  --control-h-lg: 52px;
+
+  --field-bg: var(--bg-raised);
+  --field-border: var(--bg-hover);
+  --field-border-hover: #343a4a;
+  --field-pad-x: 12px;
+  --ring: 0 0 0 3px #7c8cff40;
 
   --font: system-ui, "Inter", "Noto Sans", sans-serif;
+  --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-md: 15px;
   --fs-lg: 20px;
   --fs-xl: 28px;
+  --fs-hero: calc(var(--fs-xl) * 1.5);
+
+  --t-fast: 120ms;
+  --t-med: 200ms;
 
   color-scheme: dark;
 }
@@ -45,20 +91,158 @@ button {
   background: var(--bg-raised);
   border-radius: var(--radius);
   padding: 8px 14px;
+  min-height: var(--control-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
 }
 button:hover { background: var(--bg-hover); }
-button.primary { background: var(--accent-strong); }
+button.primary { background: var(--accent-strong); font-weight: 600; }
 button.primary:hover { background: var(--accent); }
+button.ghost { background: none; }
+button.ghost:hover { background: var(--bg-raised); }
+button.danger { color: var(--danger); }
 button:disabled { opacity: 0.5; cursor: default; }
-
-input {
-  width: 100%;
-  background: var(--bg-raised);
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: 10px 12px;
+/* Round 40px icon-only button. */
+button.icon-btn {
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-dim);
 }
-input:focus { border-color: var(--accent); outline: none; }
+button.icon-btn:hover { background: var(--bg-raised); color: var(--text); }
+button.icon-btn.filled { background: var(--bg-hover); color: var(--text); }
+button.icon-btn.filled:hover { background: var(--accent-strong); }
+
+/* One field recipe: inputs, selects, the search bar, toggle and switch tracks. */
+input, select {
+  height: var(--control-h);
+  padding: 0 var(--field-pad-x);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  font-size: var(--fs-md);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+input { width: 100%; }
+input[type="range"], input[type="color"], input[type="checkbox"] { width: auto; height: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+input::placeholder { color: var(--text-dim); opacity: 0.7; }
+input:hover, select:hover { border-color: var(--field-border-hover); }
+input:focus, select:focus, input:focus-visible, select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+  outline: none;
+}
+input:disabled, select:disabled { opacity: 0.5; }
+input.invalid { border-color: var(--danger); }
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+}
+option { background: var(--bg-raised); }
+
+/* Segmented toggle: 2-3 views of the same content. */
+.toggle {
+  display: inline-flex;
+  height: var(--control-h);
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+}
+.toggle.sm { height: 32px; }
+.toggle button {
+  min-height: 0;
+  height: 100%;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.toggle button:hover { background: none; color: var(--text); }
+.toggle button.active { background: var(--bg-hover); color: var(--text); }
+
+/* On/off switch (a <button role="switch" aria-checked>). */
+.switch {
+  width: 52px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  flex: none;
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-pill);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.switch:hover { background: var(--field-bg); border-color: var(--field-border-hover); }
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform var(--t-fast), background var(--t-fast);
+}
+.switch[aria-checked="true"], .switch[aria-checked="true"]:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+.switch[aria-checked="true"]::after { transform: translateX(24px); background: #fff; }
+
+/* Chips, tags, badges. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+  background: var(--bg-hover);
+}
+.chip.ok { background: var(--success-bg); color: var(--success); }
+button.chip:hover { background: var(--accent-strong); }
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  border: 1px solid var(--hairline);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  font-size: var(--fs-xs);
+}
+.status-ok { color: var(--success); font-weight: 600; }
+.status-warn { color: var(--warning); font-weight: 600; }
+
+/* Fields on raised surfaces become wells. */
+[role="dialog"], [role="menu"] { --field-bg: var(--bg); }
+
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0ms !important; }
+}
 
 /* One visible focus style for keyboard and gamepad navigation. */
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -72,6 +256,9 @@ input:focus { border-color: var(--accent); outline: none; }
   --card-poster: 208px;
   --card-landscape: 364px;
   --header-h: 72px;
+  --control-h: 52px;
+  --control-h-lg: 64px;
+  --fs-xs: 14px;
   --fs-sm: 16px;
   --fs-md: 19px;
   --fs-lg: 26px;

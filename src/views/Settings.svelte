@@ -139,17 +139,24 @@
     <h2>Playback</h2>
     <div class="row">
       <span>Play the next episode automatically</span>
-      <div class="choices">
-        <button class:active={autoplay} onclick={() => setAutoplay(true)} data-autofocus>On</button>
-        <button class:active={!autoplay} onclick={() => setAutoplay(false)}>Off</button>
-      </div>
+      <button
+        class="switch"
+        role="switch"
+        aria-checked={autoplay}
+        aria-label="Autoplay next episode"
+        onclick={() => setAutoplay(!autoplay)}
+        data-autofocus
+      ></button>
     </div>
     <div class="row">
       <span>Trailers on detail pages</span>
-      <div class="choices">
-        <button class:active={trailers} onclick={() => setTrailers(true)}>On</button>
-        <button class:active={!trailers} onclick={() => setTrailers(false)}>Off</button>
-      </div>
+      <button
+        class="switch"
+        role="switch"
+        aria-checked={trailers}
+        aria-label="Trailers on detail pages"
+        onclick={() => setTrailers(!trailers)}
+      ></button>
     </div>
   </section>
 
@@ -163,7 +170,7 @@
     <div class="row">
       <span>API key</span>
       {#if tmdbConfigured}
-        <span class="ok">Configured</span>
+        <span class="status-ok">Configured</span>
         <button onclick={() => saveTmdb("")} disabled={tmdbBusy}>Remove</button>
       {:else}
         <input
@@ -246,7 +253,7 @@
 
       <div class="row">
         <span>Background</span>
-        <div class="choices">
+        <div class="toggle" role="group" aria-label="Background">
           <button class:active={style.background === "none"} onclick={() => update({ background: "none" })}>None</button>
           <button class:active={style.background === "box"} onclick={() => update({ background: "box" })}>Box</button>
         </div>
@@ -270,7 +277,7 @@
 
       <div class="row">
         <span>Styled subtitles (ASS)</span>
-        <div class="choices">
+        <div class="toggle" role="group" aria-label="ASS subtitles">
           <button class:active={!style.overrideAss} onclick={() => update({ overrideAss: false })}>Keep their style</button>
           <button class:active={style.overrideAss} onclick={() => update({ overrideAss: true })}>Use mine</button>
         </div>
@@ -331,7 +338,7 @@
         <button onclick={() => checkForUpdate(true)} disabled={appUpdate.phase === "checking"}>
           {appUpdate.phase === "checking" ? "Checking…" : "Check for updates"}
         </button>
-        {#if appUpdate.checkedUpToDate}<span class="ok">Up to date</span>{/if}
+        {#if appUpdate.checkedUpToDate}<span class="status-ok">Up to date</span>{/if}
         {#if appUpdate.phase === "error"}<span class="error small">{appUpdate.error}</span>{/if}
       {/if}
     </div>
@@ -340,29 +347,38 @@
 
 <style>
   .settings { padding: 0 var(--pad-page); max-width: 900px; }
-  h1 { font-size: var(--fs-xl); margin: 0 0 20px; }
+  h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-5); }
   h2 { font-size: var(--fs-lg); margin: 0 0 8px; }
   section { margin-bottom: 36px; }
   .small { font-size: var(--fs-sm); }
-  .note { max-width: 70ch; margin: 4px 0 16px; }
+  .note { max-width: 70ch; margin: var(--sp-1) 0 var(--sp-3); }
 
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 48px; }
   .row > span:first-child { width: 200px; color: var(--text-dim); }
-  .choices { display: flex; gap: 6px; }
+  .choices { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
   .key { width: 360px; max-width: 100%; }
-  .ok { color: #7fd99a; font-weight: 600; }
-  .choices button.active { background: var(--accent-strong); }
-  .stepper { display: flex; align-items: center; gap: 4px; }
-  .stepper button { width: 40px; padding: 8px 0; }
-  .stepper output { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* Stepper: the field recipe with − / + inside. */
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    height: var(--control-h);
+    padding: 3px;
+    background: var(--field-bg);
+    border: 1px solid var(--field-border);
+    border-radius: var(--radius);
+  }
+  .stepper button { width: 34px; height: 100%; min-height: 0; padding: 0; background: none; border-radius: var(--radius-sm); }
+  .stepper button:hover { background: var(--bg-hover); }
+  .stepper output { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
 
   .swatch {
-    width: 36px;
-    height: 36px;
+    width: var(--control-h);
+    height: var(--control-h);
     padding: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--c);
-    border: 2px solid var(--bg-hover);
+    border: 2px solid var(--border);
   }
   .swatch:hover { background: var(--c); }
   .choices .swatch.active { background: var(--c); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
@@ -401,8 +417,8 @@
   }
   kbd {
     border: 1px solid var(--text-dim);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 0 5px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 </style>

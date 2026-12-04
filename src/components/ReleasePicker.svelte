@@ -109,7 +109,7 @@
       <h2>Interactive search</h2>
       <p class="dim small">{details.title} · via {service}</p>
     </div>
-    <button class="icon" onclick={onclose} aria-label="Close"><X size={20} /></button>
+    <button class="icon-btn" onclick={onclose} aria-label="Close" title="Close"><X size={20} /></button>
   </header>
 
   <div class="tools">
@@ -164,7 +164,7 @@
                   {#if r.rejected}<span class="why"> · {r.rejections[0] ?? "Rejected"}</span>{/if}
                 </div>
               </td>
-              <td><span class="quality">{r.quality}</span></td>
+              <td><span class="badge">{r.quality}</span></td>
               <td class="num">{size(r.size)}</td>
               <td class="num">{age(r.ageHours)}</td>
               <td class="num">{r.protocol === "torrent" ? `${r.seeders ?? "?"} / ${r.leechers ?? "?"}` : "–"}</td>
@@ -175,7 +175,7 @@
                 {#if grabbed.has(r.guid)}
                   <span class="sent"><Check size={18} /></span>
                 {:else}
-                  <button class="grab" onclick={() => grab(r)} disabled={grabbing !== null} aria-label="Download {r.title}">
+                  <button class="icon-btn filled" onclick={() => grab(r)} disabled={grabbing !== null} aria-label="Download {r.title}">
                     {#if grabbing === r.guid}<LoaderCircle class="spin" size={18} />{:else}<Download size={18} />{/if}
                   </button>
                 {/if}
@@ -189,55 +189,42 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; z-index: 40; background: #0009; backdrop-filter: blur(3px); }
+  .backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--overlay); backdrop-filter: blur(3px); }
   .dialog {
     position: fixed;
-    z-index: 41;
+    z-index: calc(var(--z-dialog) + 1);
     inset: 6vh 5vw;
     max-width: 1200px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: 14px;
-    box-shadow: 0 24px 64px #000c;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-3);
     overflow: hidden;
   }
-  header { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 20px 8px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; padding: var(--sp-5) var(--sp-5) var(--sp-2); }
   h2 { margin: 0; font-size: var(--fs-lg); }
   .small { font-size: var(--fs-sm); margin: 2px 0 0; }
-  .tiny { font-size: 12px; }
-  .icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 999px; background: none; }
-  .icon:hover { background: var(--bg-hover); }
-  .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px 12px; border-bottom: 1px solid var(--bg-hover); }
+  .tiny { font-size: var(--fs-xs); }
+  .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: var(--sp-2) var(--sp-5) var(--sp-3); border-bottom: 1px solid var(--border); }
   .tools button { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-hover); }
   .tools button.active { background: var(--accent-strong); }
   .sort { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
-  select {
-    background: var(--bg);
-    border: 1px solid var(--bg-hover);
-    border-radius: var(--radius);
-    padding: 6px 10px;
-  }
   .spacer { flex: 1; }
   .body { flex: 1; overflow: auto; }
   .state { height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 40px; text-align: center; }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-  th { position: sticky; top: 0; background: var(--bg-raised); text-align: left; font-weight: 600; color: var(--text-dim); padding: 10px 12px; border-bottom: 1px solid var(--bg-hover); }
-  td { padding: 8px 12px; border-bottom: 1px solid #ffffff0a; vertical-align: middle; }
-  tr:hover td { background: #ffffff06; }
+  th { position: sticky; top: 0; background: var(--bg-raised); text-align: left; font-weight: 600; color: var(--text-dim); padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+  tr:hover td { background: var(--row-hover); }
   .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .title { max-width: 0; width: 55%; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .quality { white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--bg-hover); font-size: 12px; }
-  .pos { color: #7fd99a; }
+  .pos { color: var(--success); }
   .neg { color: var(--danger); }
   tr.rejected td { opacity: 0.45; }
   .why { color: var(--danger); }
-  .grab { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 999px; background: var(--bg-hover); }
-  .grab:hover { background: var(--accent-strong); }
-  .sent { display: grid; place-items: center; width: 36px; color: #7fd99a; }
-  :global(.spin) { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .sent { display: grid; place-items: center; width: var(--control-h); color: var(--success); }
 </style>

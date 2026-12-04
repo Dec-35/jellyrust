@@ -26,13 +26,13 @@
           <p class="dim small">You have {update.info.current} · {mb(update.info.size)}</p>
         {/if}
       </div>
-      <button class="close" onclick={dismissUpdate} aria-label="Later"><X size={16} /></button>
+      <button class="icon-btn close" onclick={dismissUpdate} aria-label="Later" title="Later"><X size={18} /></button>
     </div>
     {#if update.phase === "downloading"}
       <div class="meter"><div style:width="{update.progress * 100}%"></div></div>
     {:else if update.phase === "available" || update.phase === "error"}
       <div class="actions">
-        <button onclick={dismissUpdate}>Later</button>
+        <button class="ghost" onclick={dismissUpdate}>Later</button>
         <button class="primary" onclick={installUpdate}>{update.phase === "error" ? "Retry" : "Update"}</button>
       </div>
     {/if}
@@ -44,16 +44,16 @@
     position: fixed;
     right: 24px;
     bottom: 24px;
-    z-index: 25;
+    z-index: var(--z-toast);
     width: 360px;
     padding: 14px 16px;
     display: flex;
     flex-direction: column;
     gap: 12px;
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
-    border-radius: 12px;
-    box-shadow: 0 16px 40px #000b;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
   }
   .top { display: flex; gap: 12px; align-items: flex-start; }
   .text { flex: 1; min-width: 0; }
@@ -63,15 +63,14 @@
     display: block;
     margin-top: 6px;
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--bg);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     word-break: break-all;
     user-select: all;
   }
-  .close { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 999px; background: none; }
-  .close:hover { background: var(--bg-hover); }
+  .close { margin: -8px -8px 0 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .meter { height: 6px; border-radius: 999px; background: var(--bg-hover); overflow: hidden; }
+  .meter { height: 6px; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
   .meter div { height: 100%; background: var(--accent); transition: width 0.2s; }
 </style>

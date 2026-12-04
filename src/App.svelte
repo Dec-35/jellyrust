@@ -147,10 +147,10 @@
   {@const route = nav.route}
   <nav>
     {#if nav.canBack}
-      <button class="icon" onclick={nav.back} aria-label="Back"><ArrowLeft size={22} strokeWidth={1.75} /></button>
+      <button class="icon-btn" onclick={nav.back} aria-label="Back"><ArrowLeft size={20} /></button>
     {/if}
-    <button class="icon" class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })} aria-label="Home">
-      <House size={22} strokeWidth={1.75} />
+    <button class="icon-btn" class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })} aria-label="Home">
+      <House size={20} />
     </button>
     {#each [{ label: "Movies", view: movies }, { label: "Shows", view: shows }] as tab (tab.label)}
       {#if tab.view}
@@ -162,8 +162,8 @@
       {/if}
     {/each}
     <span class="spacer"></span>
-    <button class="icon" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
-      <SearchIcon size={22} strokeWidth={1.75} />
+    <button class="icon-btn" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
+      <SearchIcon size={20} />
     </button>
     <UserMenu {session} onsettings={() => nav.root({ name: "settings" })} onlogout={logout} />
   </nav>
@@ -197,7 +197,7 @@
   nav {
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--z-header);
     height: var(--header-h);
     display: flex;
     align-items: center;
@@ -208,32 +208,23 @@
   }
   nav :global(button) { background: none; }
   nav :global(button:hover) { background: var(--bg-raised); }
-  .tab { font-weight: 600; color: var(--text-dim); padding: 8px 14px; }
-  .tab:hover, .tab.active { color: var(--text); }
+  .tab { height: var(--control-h); font-weight: 600; color: var(--text-dim); padding: 0 14px; }
+  .tab:hover, .tab.active { color: var(--text); background: none; }
   .tab.active { background: none; box-shadow: inset 0 -2px 0 var(--text); border-radius: 0; }
-  nav :global(.icon) {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    color: var(--text-dim);
-  }
-  nav :global(.icon:hover), nav :global(.icon.active) { color: var(--text); background: var(--bg-raised); }
+  nav :global(.icon-btn.active) { color: var(--text); background: var(--bg-raised); }
   .spacer { flex: 1; }
   main { padding: 20px 0 40px; }
   .toast {
     position: fixed;
     left: 50%;
     bottom: 24px;
-    z-index: 20;
+    z-index: var(--z-toast);
     transform: translateX(-50%);
     max-width: min(600px, 90vw);
     background: var(--bg-raised);
-    border: 1px solid var(--bg-hover);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 10px 16px;
-    box-shadow: 0 8px 24px #0008;
+    box-shadow: var(--shadow-2);
   }
 </style>

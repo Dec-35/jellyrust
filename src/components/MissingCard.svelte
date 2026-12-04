@@ -38,6 +38,9 @@
     padding: 0;
     background: none;
     text-align: left;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 0;
     flex: none;
   }
   .card:hover { background: none; }
@@ -47,7 +50,7 @@
     border-radius: var(--radius);
     overflow: hidden;
     background: var(--bg-raised);
-    transition: transform 120ms ease-out;
+    transition: transform var(--t-fast) ease-out;
   }
   img {
     width: 100%;
@@ -56,29 +59,17 @@
     display: block;
     filter: grayscale(0.7) brightness(0.75);
     opacity: 0.6;
-    transition: filter 150ms, opacity 150ms;
+    transition: filter var(--t-fast), opacity var(--t-fast);
   }
   .card:hover img, .card:focus-visible img { filter: grayscale(0.3) brightness(0.9); opacity: 0.85; }
   .card:hover .art, .card:focus-visible .art { transform: scale(1.04); }
   .card:focus-visible { outline: none; }
   .card:focus-visible .art { outline: 3px solid var(--focus); outline-offset: 2px; }
-  .tag {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #000b;
-    border: 1px solid #ffffff30;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: var(--text);
-  }
+  .tag { position: absolute; top: 8px; left: 8px; }
   .meta { min-width: 0; opacity: 0.65; }
   .owned img, .owned:hover img, .owned:focus-visible img { filter: none; opacity: 1; }
   .owned .meta { opacity: 1; }
   .title, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { font-size: var(--fs-sm); font-weight: 600; }
-  .sub { font-size: 12px; }
+  .sub { font-size: var(--fs-xs); }
 </style>
