@@ -202,8 +202,8 @@ button.chip:hover { background: var(--accent-strong); }
 .field > input { padding-left: calc(var(--field-pad-x) + 26px); width: 100%; }
 .field.lg > input { height: var(--control-h-lg); font-size: var(--fs-lg); padding-left: calc(var(--field-pad-x) + 34px); }
 .field.lg > svg { width: 22px; height: 22px; }
-.field.floating > input { box-shadow: var(--shadow-2); }
-.field.floating > input:focus { box-shadow: var(--shadow-2), var(--ring); }
+.field.floating > input { background: #ffffff0f; border-color: #ffffff1a; backdrop-filter: blur(18px) saturate(1.3); border-radius: var(--radius-pill); box-shadow: 0 4px 16px #0003; }
+.field.floating > input:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 4px 16px #0003, var(--ring); }
 .label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--text-dim); }
 .hint { font-size: var(--fs-xs); color: var(--text-dim); }
 .hint.err { color: var(--danger); }
@@ -538,7 +538,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <tr><th>Property</th><th>Value</th></tr>
     <tr><td>Height</td><td><code>--control-h</code> 40 (TV 52). Search only: <code>--control-h-lg</code> 52 (TV 64). Buttons use the same height, so fields and buttons line up in a row.</td></tr>
     <tr><td>Fill / border</td><td><code>--field-bg</code> (= bg-raised) + 1px <code>--field-border</code> (= bg-hover)</td></tr>
-    <tr><td>Radius</td><td><code>--radius</code> 8. Inner segments 6 (<code>--radius-sm</code>). The switch is the only pill.</td></tr>
+    <tr><td>Radius</td><td><code>--radius</code> 8. Inner segments 6 (<code>--radius-sm</code>). Pills: the switch and the floating Search field only.</td></tr>
     <tr><td>Padding</td><td>0 × <code>--field-pad-x</code> 12; +26px on the side of an icon</td></tr>
     <tr><td>Text</td><td>fs-md, placeholder in dim at 70%. Toggle labels fs-sm 600.</td></tr>
     <tr><td>Hover</td><td>border → <code>--field-border-hover</code></td></tr>
@@ -578,7 +578,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <span class="cap">.field.lg.floating</span>
     <span class="field lg floating" style="width:min(640px,100%)"><svg class="i"><use href="#search"/></svg><input placeholder="Search movies and shows" /></span>
   </div>
-  <p class="dim" style="font-size:var(--fs-sm)">The same field, just bigger, with a shadow so it floats on the Search page. Same radius and border as every other input, not a pill.</p>
+  <p class="dim" style="font-size:var(--fs-sm)">The same field, bigger, in its floating variant for the Search backdrop: a translucent blurred fill (<code>--glass-bg</code>, <code>--glass-border</code>, <code>--glass-blur</code>), a pill shape (<code>--radius-pill</code>), a faint <code>--shadow-soft</code>, and a softened accent border on focus. Same ring as every other input.</p>
 
   <h3>Choosing a control</h3>
   <table class="tok">
@@ -593,7 +593,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <li>Labels: in Settings, the 200px label column; elsewhere, a fs-sm dim label 6px above the field (<code>.label</code>). Never use the placeholder as the label.</li>
     <li>Placeholders show an example value.</li>
     <li>Fields sitting on <code>--bg-raised</code> (inside dialogs and popovers) switch <code>--field-bg</code> to <code>--bg</code> so they still read as wells; border and everything else stay the same.</li>
-    <li><span class="dont">Don't</span>Style a single input differently (pill shape, other padding, no border). Add a variant here first.</li>
+    <li><span class="dont">Don't</span>Style a single input differently (other shape, padding, no border). Add a variant here first.</li>
   </ul>
 </section>
 
@@ -655,7 +655,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <li>Full-bleed backdrop with two fades into <code>--bg</code> (left and bottom). Text always sits on the faded area, never on raw artwork.</li>
     <li>Prefer the logo image; fall back to the title at <code>--fs-hero</code>.</li>
     <li>Order: title → metadata line (fs-sm dim, " · " separated) → actions → tagline/overview.</li>
-    <li>Trailer replaces the backdrop after it loads (crossfade <code>--t-med</code>), with a single small icon button bottom-right.</li>
+    <li>Trailer replaces the backdrop after it loads (crossfade <code>--t-med</code>), with a single small icon button bottom-right. Hovering it reveals a vertical volume slider above it.</li>
   </ul>
 </section>
 
@@ -758,8 +758,8 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 
 <section class="doc-s" id="ambient">
   <h2>Ambient backdrop (Search)</h2>
-  <p class="lead">The Search page sits "underwater": a blue glow from the top of the window that darkens into <code>--bg</code> just below the search field, with slow light rays and drifting glowing dots (<code>src/components/Underwater.svelte</code>).</p>
-  <div class="specimen" style="height:200px;padding:0;overflow:hidden;background:radial-gradient(90% 75% at 50% 0%, #2f6bff59 0%, transparent 70%), linear-gradient(to bottom, #143a8c 0%, #0d1d44 45%, var(--bg) 100%)"><span class="cap">--ocean-1/2/3</span></div>
+  <p class="lead">The Search page sits "underwater": a muted pool of blue light at the top centre that fades gradually into <code>--bg</code> below the search field, darker towards the sides, with slow light rays and drifting glowing dots (<code>src/components/Underwater.svelte</code>).</p>
+  <div class="specimen" style="height:200px;padding:0;overflow:hidden;background:radial-gradient(48% 85% at 50% 0%, #4a7fe066 0%, #4a7fe038 30%, #4a7fe014 62%, transparent 100%), linear-gradient(to bottom, #18284a 0%, #121a2d 40%, var(--bg) 90%)"><span class="cap">--ocean-1/2/3</span></div>
   <ul class="rules">
     <li>Tokens: <code>--ocean-1</code> (top glow), <code>--ocean-2</code> → <code>--ocean-3</code> → <code>--bg</code> (depth), <code>--ocean-ray</code>, <code>--ocean-glow</code>.</li>
     <li>Motion is barely perceptible: rays sway a few degrees over tens of seconds, dots rise a few px per second. 30 fps cap, paused when hidden, a still frame with reduced motion.</li>

@@ -76,7 +76,7 @@
       sway: rand(0.015, 0.035),
       speed: rand(0.00008, 0.00018),
       phase: rand(0, Math.PI * 2),
-      alpha: rand(0.05, 0.12),
+      alpha: rand(0.03, 0.07),
     }));
     let dots: Dot[] = [];
     const newDot = (anywhere: boolean): Dot => ({
@@ -86,7 +86,7 @@
       vy: rand(0.004, 0.014), // px per ms: barely moving
       wobble: rand(4, 14),
       phase: rand(0, Math.PI * 2),
-      alpha: rand(0.25, 0.8),
+      alpha: rand(0.2, 0.6),
       twinkle: rand(0.0005, 0.0015),
     });
 
@@ -173,14 +173,22 @@
     height: calc(var(--header-h) + 20px + 4vh + var(--control-h-lg) + 260px);
     pointer-events: none;
     z-index: -1;
+    /* A soft pool of light at top centre over muted depths. The many stops
+       ease each fade out, so there's no visible edge against the page. */
     background:
-      radial-gradient(90% 75% at 50% 0%, var(--ocean-1) 0%, transparent 70%),
-      linear-gradient(to bottom, var(--ocean-2) 0%, var(--ocean-3) 45%, var(--bg) 100%);
+      radial-gradient(48% 85% at 50% 0%, var(--ocean-1) 0%,
+        color-mix(in srgb, var(--ocean-1) 55%, transparent) 30%,
+        color-mix(in srgb, var(--ocean-1) 20%, transparent) 62%, transparent 100%),
+      linear-gradient(to bottom, var(--ocean-2) 0%,
+        color-mix(in srgb, var(--ocean-3) 70%, var(--ocean-2)) 22%, var(--ocean-3) 40%,
+        color-mix(in srgb, var(--ocean-3) 55%, var(--bg)) 58%,
+        color-mix(in srgb, var(--ocean-3) 18%, var(--bg)) 74%, var(--bg) 90%);
   }
   canvas {
     width: 100%;
     height: 100%;
     display: block;
-    mask-image: linear-gradient(to bottom, #000 35%, transparent 95%);
+    /* Rays and dots dim towards the sides and bottom along with the light. */
+    mask-image: radial-gradient(70% 90% at 50% 0%, #000 0%, #0009 45%, #0003 75%, transparent 100%);
   }
 </style>

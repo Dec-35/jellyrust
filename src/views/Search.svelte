@@ -4,23 +4,36 @@
   import { taste } from "../lib/taste.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Card from "../components/Card.svelte";
+  import Row from "../components/Row.svelte";
   import MissingCard from "../components/MissingCard.svelte";
   import { api, errorText } from "../lib/api";
-  import { nav } from "../lib/router.svelte";
+  import { nav, type Route } from "../lib/router.svelte";
   import type { BaseItem, TmdbItem } from "../lib/types";
 
-  let { onopen, onopentmdb }: {
+  let { route, onopen, onopentmdb }: {
+    route: Extract<Route, { name: "search" }>;
     onopen: (item: BaseItem) => void;
     onopentmdb: (item: TmdbItem) => void;
   } = $props();
 
-  let term = $state("");
-  let results = $state<BaseItem[]>([]);
-  let missing = $state<TmdbItem[]>([]);
+  // Our own history entry (read once: the prop moves on when we navigate away).
+  // It has a memory when we're coming back to it; the nav button starts afresh.
+  const entry = untrack(() => route);
+  const memory = untrack(() => entry.memory);
+
+  let term = $state(memory?.term ?? "");
+  let results = $state<BaseItem[]>(memory?.results ?? []);
+  let missing = $state<TmdbItem[]>(memory?.missing ?? []);
   let error = $state<string | null>(null);
-  let searched = $state("");
+  let searched = $state(memory?.searched ?? "");
+  let episodes = $state<HTMLDivElement>();
+  let episodesScroll = $state(memory?.episodesScroll ?? 0);
+
+  $effect(() => {
+    entry.memory = { term, searched, results, missing, episodesScroll };
+  });
   let loading = $state(false);
   let tmdb = $state(true);
   let input = $state<HTMLInputElement>();
@@ -29,6 +42,11 @@
 
   onMount(() => {
     api.settings().then((s) => (tmdb = s.tmdbConfigured), () => {});
+    const list = episodes?.querySelector(".scroller");
+    if (list) list.scrollLeft = memory?.episodesScroll ?? 0;
+    // The saved results are on screen; refresh them (watched state, or a
+    // search that hadn't finished when we left).
+    if (term.trim()) void run();
   });
 
   function oninput() {
@@ -100,12 +118,17 @@
   {/if}
 
   <div class="grid">
-    {#each results as item (item.id)}
-      <Card {item} shape={item.type === "Episode" ? "landscape" : "poster"} onactivate={onopen} />
+    {#each results.filter((i) => i.type !== "Episode") as item (item.id)}
+      <Card {item} onactivate={onopen} />
     {/each}
     {#each missing.filter((m) => !taste.isHidden(m)) as item (`${item.mediaType}-${item.tmdbId}`)}
       <MissingCard {item} onactivate={onopentmdb} />
     {/each}
+  </div>
+
+  <div class="episodes" bind:this={episodes}
+    onscrollcapture={(e) => (episodesScroll = (e.target as HTMLElement).scrollLeft)}>
+    <Row arrows title="Episodes" items={results.filter((i) => i.type === "Episode")} shape="landscape" onactivate={onopen} />
   </div>
 
   {#if searched && !tmdb}
@@ -129,17 +152,24 @@
     gap: var(--sp-3);
     width: min(640px, 100%);
     margin: 0 auto var(--sp-6);
-    padding: 0 var(--sp-1) 0 var(--field-pad-x);
+    padding: 0 6px 0 20px;
     height: var(--control-h-lg);
-    border-radius: var(--radius);
-    background: var(--field-bg);
-    border: 1px solid var(--field-border);
-    box-shadow: var(--shadow-2);
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-soft);
     color: var(--text-dim);
     transition: box-shadow var(--t-fast), border-color var(--t-fast);
   }
-  .bar:hover { border-color: var(--field-border-hover); }
-  .bar:focus-within { border-color: var(--accent); box-shadow: var(--shadow-2), var(--ring); color: var(--text); }
+  .bar:hover { border-color: var(--hairline); }
+  /* The field is focused on arrival, so its focus state is the quiet one. */
+  .bar:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: var(--shadow-soft), var(--ring);
+    color: var(--text);
+  }
   .bar input,
   .bar input:hover,
   .bar input:focus {
@@ -155,8 +185,10 @@
     color: var(--text);
   }
   .bar input::-webkit-search-cancel-button { display: none; }
+  /* Rows bring their own page padding: let this one run edge to edge. */
+  .episodes { margin: 0 calc(-1 * var(--pad-page)); }
   .center { text-align: center; }
   .small { font-size: var(--fs-sm); }
-  .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-5) var(--gap); padding: 6px 0 var(--sp-5); }
+  .grid { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: flex-start; gap: var(--sp-5) var(--gap); padding: 6px 0 var(--sp-5); }
   .link { display: inline; min-height: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
 </style>

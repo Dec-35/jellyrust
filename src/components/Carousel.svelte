@@ -40,7 +40,7 @@
   });
 </script>
 
-<div class="carousel" bind:this={root}>
+<div class="carousel" class:enabled bind:this={root}>
   {@render children()}
   {#if enabled}
     {#each [[-1, "left", canLeft, "m15 18-6-6 6-6"], [1, "right", canRight, "m9 18 6-6-6-6"]] as const as [direction, side, shown, path] (side)}
@@ -55,6 +55,8 @@
 
 <style>
   .carousel { position: relative; }
+  .enabled :global(.scroller) { scrollbar-width: none; }
+  .enabled :global(.scroller::-webkit-scrollbar) { display: none; }
   button.arrow {
     position: absolute;
     top: 0;

@@ -234,7 +234,7 @@
     {:else if route.name === "item"}
       <Detail id={route.id} onplay={play} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "search"}
-      <Search onopen={open} onopentmdb={openTmdb} />
+      <Search {route} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "tmdb"}
       {#key `${route.mediaType}-${route.tmdbId}`}
         <TmdbDetail mediaType={route.mediaType} tmdbId={route.tmdbId} onopentmdb={openTmdb} />

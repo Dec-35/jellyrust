@@ -148,6 +148,4 @@
   .offline { margin: 0 var(--pad-page) var(--sp-3); }
   .pad { padding: 0 var(--pad-page); }
   .rows :global(section) { margin-bottom: var(--sp-7); }
-  .rows :global(.scroller) { scrollbar-width: none; }
-  .rows :global(.scroller::-webkit-scrollbar) { display: none; }
 </style>
