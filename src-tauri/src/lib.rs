@@ -46,7 +46,10 @@ pub fn run() {
             }
         }))
         .setup(|app| {
-            let config_dir = app.path().app_config_dir()?;
+            let config_dir = config::shared_dir(
+                platform::settings_dir(app.path().config_dir()?),
+                app.path().app_config_dir()?,
+            );
             let image_cache = app.path().app_cache_dir()?.join("images");
             let trailer_cache = app.path().app_cache_dir()?.join("trailers");
             let snapshot_dir = app.path().app_cache_dir()?.join("snapshots");

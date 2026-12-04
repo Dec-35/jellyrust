@@ -1,6 +1,7 @@
-//! Non-secret settings persisted as JSON in the app config dir
-//! (`~/.var/app/fr.akelio.JellyRust/config/...` under Flatpak).
+//! Non-secret settings persisted as JSON in the user's config directory,
+//! outside the app's own folders (see `platform::settings_dir`).
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use std::collections::HashMap;
@@ -9,6 +10,54 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::subtitles::SubtitleStyle;
+
+const FILE: &str = "config.json";
+/// Copy of the last good save, used if the main file is lost or unreadable.
+const BACKUP: &str = "config.json.bak";
+
+/// The folder to use: `shared`, first filled from `legacy` (where earlier
+/// versions kept settings) if it has none yet. The old files are left alone.
+/// Falls back to `legacy` if they can't be copied, so nobody is signed out.
+pub fn shared_dir(shared: PathBuf, legacy: PathBuf) -> PathBuf {
+    let has_config = |d: &Path| d.join(FILE).exists() || d.join(BACKUP).exists();
+    if has_config(&shared) || !has_config(&legacy) {
+        return shared;
+    }
+    match migrate(&legacy, &shared) {
+        Ok(()) => shared,
+        Err(e) => {
+            eprintln!("[config] couldn't move settings to {}: {e}", shared.display());
+            legacy
+        }
+    }
+}
+
+/// Copy a settings folder. `config.json` goes last: its presence marks the
+/// copy as complete, so an interrupted one is redone.
+fn migrate(from: &Path, to: &Path) -> std::io::Result<()> {
+    copy_dir(from, to, Some(FILE))?;
+    if from.join(FILE).exists() {
+        std::fs::copy(from.join(FILE), to.join(FILE))?;
+    }
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path, skip: Option<&str>) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        if skip.is_some_and(|s| entry.file_name() == s) {
+            continue;
+        }
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target, None)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,27 +115,89 @@ impl Config {
     }
 
     pub fn path(dir: &Path) -> PathBuf {
-        dir.join("config.json")
+        dir.join(FILE)
     }
 
     pub fn load(dir: &Path) -> Self {
-        let mut cfg: Config = std::fs::read(Self::path(dir))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        if cfg.device_id.is_empty() {
-            cfg.device_id = uuid::Uuid::new_v4().simple().to_string();
+        let read = |path: PathBuf| -> Option<Config> { serde_json::from_slice(&std::fs::read(path).ok()?).ok() };
+        let main = read(Self::path(dir));
+        if main.is_none() && Self::path(dir).exists() {
+            // Keep the damaged file for inspection instead of overwriting it.
+            eprintln!("[config] {} is unreadable, trying the backup", Self::path(dir).display());
+            let _ = std::fs::rename(Self::path(dir), dir.join("config.json.broken"));
+        }
+        let restored = main.is_none();
+        let mut cfg = main.or_else(|| read(dir.join(BACKUP))).unwrap_or_default();
+        if cfg.device_id.is_empty() || restored {
+            if cfg.device_id.is_empty() {
+                cfg.device_id = uuid::Uuid::new_v4().simple().to_string();
+            }
             let _ = cfg.save(dir);
         }
         cfg
     }
 
-    /// Atomic write: temp file + rename.
+    /// Atomic write (temp file + rename), then refresh the backup.
     pub fn save(&self, dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir)?;
         let tmp = dir.join("config.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(&serde_json::to_vec_pretty(self)?)?;
+        // On disk before it replaces the old file, in case of a crash.
+        file.sync_all()?;
         std::fs::rename(tmp, Self::path(dir))?;
+        std::fs::copy(Self::path(dir), dir.join(BACKUP))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("jr-config-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn moves_old_settings_once() {
+        let root = temp("move");
+        let (old, new) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(old.join("taste")).unwrap();
+        std::fs::write(old.join("taste/u.json"), "{}").unwrap();
+        let mut cfg = Config::load(&old);
+        cfg.last_server_url = Some("http://a".into());
+        cfg.save(&old).unwrap();
+
+        assert_eq!(shared_dir(new.clone(), old.clone()), new);
+        assert_eq!(Config::load(&new).last_server_url.as_deref(), Some("http://a"));
+        assert!(new.join("taste/u.json").exists());
+        assert!(old.join(FILE).exists());
+
+        // Once shared settings exist, the old folder no longer overrides them.
+        cfg.last_server_url = Some("http://b".into());
+        cfg.save(&old).unwrap();
+        shared_dir(new.clone(), old);
+        assert_eq!(Config::load(&new).last_server_url.as_deref(), Some("http://a"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn recovers_from_a_damaged_or_missing_file() {
+        let dir = temp("recover");
+        let mut cfg = Config::load(&dir);
+        cfg.last_server_url = Some("http://a".into());
+        cfg.save(&dir).unwrap();
+
+        std::fs::write(Config::path(&dir), "{ not json").unwrap();
+        assert_eq!(Config::load(&dir).last_server_url.as_deref(), Some("http://a"));
+        assert!(dir.join("config.json.broken").exists());
+
+        std::fs::remove_file(Config::path(&dir)).unwrap();
+        assert_eq!(Config::load(&dir).device_id, cfg.device_id);
+        assert!(Config::path(&dir).exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

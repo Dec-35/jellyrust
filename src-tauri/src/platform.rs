@@ -42,6 +42,22 @@ pub fn ytdlp_binary() -> PathBuf {
     "yt-dlp".into()
 }
 
+/// Where settings live: one folder in the user's own config directory
+/// (`~/.config/jellyrust`, `%APPDATA%\jellyrust`), shared by every build of the
+/// app and kept when the app or its data is removed. `system_config` is what
+/// Tauri reports, which inside Flatpak is the sandbox's private directory.
+pub fn settings_dir(system_config: PathBuf) -> PathBuf {
+    let base = if is_flatpak() {
+        std::env::var_os("HOST_XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .unwrap_or(system_config)
+    } else {
+        system_config
+    };
+    base.join("jellyrust")
+}
+
 /// Private runtime directory for IPC sockets. Under Flatpak,
 /// `$XDG_RUNTIME_DIR/app/<id>` is the sandbox's own writable runtime dir.
 #[cfg(unix)]
