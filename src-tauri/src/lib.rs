@@ -67,6 +67,7 @@ pub fn run() {
                     owned_tmdb: Mutex::new(None),
                     recommendations: Mutex::new(None),
                     history_lock: Mutex::new(()),
+                    trending: Mutex::new(Default::default()),
             });
             discover::spawn_history_sync(app.handle().clone());
             Ok(())
@@ -137,6 +138,7 @@ pub fn run() {
             discover::arr_grab,
             discover::disk_usage,
             discover::library_recommendations,
+            discover::get_trending,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

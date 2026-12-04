@@ -147,6 +147,32 @@ pub async fn prepare_tmdb_trailer(state: State<'_, AppState>, media_type: String
     Ok(state.trailers.get(&key, &details.trailers).await?.map(|p| p.display().to_string()))
 }
 
+const TRENDING_TTL: Duration = Duration::from_secs(3600);
+
+/// TMDB's trending titles for "day" or "week". Library titles stay in the
+/// list but carry their Jellyfin id.
+#[tauri::command]
+pub async fn get_trending(state: State<'_, AppState>, window: String) -> Result<Vec<TmdbItem>> {
+    let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
+    let cached = state.trending.lock().await.get(&window).filter(|(at, _)| at.elapsed() < TRENDING_TTL).map(|(_, l)| l.clone());
+    let list = match cached {
+        Some(l) => l,
+        None => {
+            let l = tmdb.trending(&window).await?;
+            state.trending.lock().await.insert(window, (Instant::now(), l.clone()));
+            l
+        }
+    };
+    let owned = owned(&state, &state.client().await?).await?;
+    Ok(list
+        .into_iter()
+        .map(|mut i| {
+            i.library_item_id = owned.get(&owned_key(&i.media_type, i.tmdb_id)).cloned();
+            i
+        })
+        .collect())
+}
+
 // ---------- Watch history + recommendations ----------
 
 /// Most recent episodes scanned per sync (series are what matter).

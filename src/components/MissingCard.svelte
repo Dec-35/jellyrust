@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A TMDB title the library doesn't have: greyed out, tagged "Missing".
+  // A TMDB title. Not in the library: greyed out, tagged "Missing".
+  // In the library (`libraryItemId`): shown like any other card.
   import { tmdbPoster } from "../lib/img";
   import type { TmdbItem } from "../lib/types";
   import { ui } from "../lib/ui.svelte";
@@ -8,17 +9,19 @@
 
   const src = $derived(tmdbPoster(item.poster, 160 * (ui.tv ? 1.3 : 1)));
   const kind = $derived(item.mediaType === "tv" ? "Show" : "Movie");
+  const owned = $derived(!!item.libraryItemId);
 </script>
 
 <button
   class="card"
+  class:owned
   data-focus-key="tmdb-{item.mediaType}-{item.tmdbId}"
   onclick={() => onactivate(item)}
-  title="{item.title} (not in your library)"
+  title={owned ? item.title : `${item.title} (not in your library)`}
 >
   <div class="art">
     {#if src}<img {src} alt="" loading="lazy" decoding="async" />{/if}
-    <span class="tag">Missing</span>
+    {#if !owned}<span class="tag">Missing</span>{/if}
   </div>
   <div class="meta">
     <div class="title">{item.title}</div>
@@ -73,6 +76,8 @@
     color: var(--text);
   }
   .meta { min-width: 0; opacity: 0.65; }
+  .owned img, .owned:hover img, .owned:focus-visible img { filter: none; opacity: 1; }
+  .owned .meta { opacity: 1; }
   .title, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title { font-size: var(--fs-sm); font-weight: 600; }
   .sub { font-size: 12px; }

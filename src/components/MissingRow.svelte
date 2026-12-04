@@ -1,18 +1,26 @@
 <script lang="ts">
   // Horizontal row of TMDB titles the library doesn't have.
+  import type { Snippet } from "svelte";
   import MissingCard from "./MissingCard.svelte";
   import type { TmdbItem } from "../lib/types";
 
-  let { title, items, onactivate }: {
+  let { title, items, onactivate, actions, always = false }: {
     title: string;
     items: TmdbItem[];
     onactivate: (item: TmdbItem) => void;
+    /** Controls on the right of the title. */
+    actions?: Snippet;
+    /** Render even while empty (e.g. while switching a toggle). */
+    always?: boolean;
   } = $props();
 </script>
 
-{#if items.length}
+{#if items.length || always}
   <section>
-    <h2>{title}</h2>
+    <div class="head">
+      <h2>{title}</h2>
+      {#if actions}{@render actions()}{/if}
+    </div>
     <div class="scroller">
       {#each items as item (`${item.mediaType}-${item.tmdbId}`)}
         <MissingCard {item} {onactivate} />
@@ -23,7 +31,9 @@
 
 <style>
   section { margin-bottom: 28px; }
-  h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 var(--pad-page); margin: 0 0 12px; }
+  h2 { font-size: var(--fs-lg); margin: 0; }
+  .scroller:empty { min-height: calc(var(--card-poster) * 1.5 + 50px); }
   .scroller {
     display: flex;
     gap: var(--gap);

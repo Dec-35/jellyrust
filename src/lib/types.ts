@@ -165,6 +165,8 @@ export interface TmdbItem {
   overview?: string | null;
   poster?: string | null;
   popularity: number;
+  /** Set when the library has it. */
+  libraryItemId?: string | null;
 }
 
 export interface RecRow {

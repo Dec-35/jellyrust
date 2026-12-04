@@ -75,6 +75,7 @@
   }
 
   function openTmdb(item: TmdbItem) {
+    if (item.libraryItemId) return nav.push({ name: "item", id: item.libraryItemId });
     nav.push({ name: "tmdb", mediaType: item.mediaType, tmdbId: item.tmdbId });
   }
 

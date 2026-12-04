@@ -29,6 +29,8 @@ pub struct AppState {
     /// Library TMDB ids (user id, fetched at, ids), refreshed every few minutes.
     pub owned_tmdb: Mutex<Option<(String, std::time::Instant, std::collections::HashMap<String, String>)>>,
     /// Home recommendations (user id, computed at, rows).
+    /// TMDB trending lists by window ("day"/"week").
+    pub trending: Mutex<std::collections::HashMap<String, (std::time::Instant, Vec<crate::tmdb::TmdbItem>)>>,
     /// Serialises watch-history file updates.
     pub history_lock: Mutex<()>,
     pub recommendations: Mutex<Option<(String, std::time::Instant, Vec<crate::discover::RecRow>)>>,

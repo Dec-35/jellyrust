@@ -28,6 +28,9 @@ pub struct TmdbItem {
     /// File name under TMDB's image base (e.g. `abc.jpg`).
     pub poster: Option<String>,
     pub popularity: f64,
+    /// Set when the library has it (the card then opens the library page).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_item_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -70,6 +73,7 @@ fn parse(page: Page) -> Vec<TmdbItem> {
                 overview: r.overview.filter(|o| !o.is_empty()),
                 poster,
                 popularity: r.popularity.unwrap_or(0.0),
+                library_item_id: None,
                 media_type,
             })
         })
@@ -269,6 +273,14 @@ impl TmdbClient {
         parse_details(media_type, &v).ok_or_else(|| AppError::Other("unexpected TMDB answer".into()))
     }
 
+    /// Trending movies and shows, `window` = "day" or "week".
+    pub async fn trending(&self, window: &str) -> Result<Vec<TmdbItem>> {
+        if window != "day" && window != "week" {
+            return Err(AppError::Other("window must be day or week".into()));
+        }
+        Ok(parse(Self::send(self.request(&format!("trending/all/{window}"))).await?.json().await?))
+    }
+
     /// "More like this" for one title.
     pub async fn recommendations(&self, media_type: &str, id: u64) -> Result<Vec<TmdbItem>> {
         let v: serde_json::Value = Self::send(self.request(&format!("{media_type}/{id}/recommendations"))).await?.json().await?;
@@ -325,7 +337,16 @@ mod tests {
     }
 
     fn item(id: u64) -> TmdbItem {
-        TmdbItem { tmdb_id: id, media_type: "movie".into(), title: id.to_string(), year: None, overview: None, poster: None, popularity: 0.0 }
+        TmdbItem {
+            tmdb_id: id,
+            media_type: "movie".into(),
+            title: id.to_string(),
+            year: None,
+            overview: None,
+            poster: None,
+            popularity: 0.0,
+            library_item_id: None,
+        }
     }
 
     #[test]

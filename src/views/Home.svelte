@@ -20,6 +20,20 @@
     api.recommendations().then((r) => (recs = r), (e) => console.warn("recommendations:", e));
   });
 
+  // TMDB trending, today or this week (choice remembered).
+  type Window = "day" | "week";
+  let trendWindow = $state<Window>(localStorage.getItem("trendingWindow") === "week" ? "week" : "day");
+  let trending = $state<TmdbItem[]>([]);
+  let trendingLoaded = $state(false);
+  $effect(() => {
+    const w = trendWindow;
+    localStorage.setItem("trendingWindow", w);
+    api.trending(w).then(
+      (t) => trendWindow === w && ((trending = t), (trendingLoaded = true)),
+      (e) => console.warn("trending:", e),
+    );
+  });
+
   let home = $state<Home | null>(null);
   let error = $state<string | null>(null);
 
@@ -84,11 +98,30 @@
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
   <Row title="Next Up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
   <Row title="Recently Added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
-  {#each recs as row (row.title)}
+  {#snippet windowToggle()}
+    <div class="toggle" role="group" aria-label="Popular period">
+      {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
+        <button class:active={trendWindow === w} aria-pressed={trendWindow === w} onclick={() => (trendWindow = w as Window)}>
+          {label}
+        </button>
+      {/each}
+    </div>
+  {/snippet}
+  {#each recs.slice(0, 1) as row (row.title)}
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+  {/each}
+  {#if trendingLoaded}
+    <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
+  {/if}
+  {#each recs.slice(1) as row (row.title)}
     <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
 {/if}
 
 <style>
   .pad { padding: 0 var(--pad-page); }
+  .toggle { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--bg-raised); border: 1px solid var(--bg-hover); }
+  .toggle button { padding: 5px 14px; border-radius: 999px; background: none; font-size: var(--fs-sm); color: var(--text-dim); font-weight: 600; }
+  .toggle button:hover { color: var(--text); }
+  .toggle button.active { background: var(--bg-hover); color: var(--text); }
 </style>
