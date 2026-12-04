@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { taste } from "../lib/taste.svelte";
   import Card from "./Card.svelte";
   import MissingCard from "./MissingCard.svelte";
   import type { Shape } from "../lib/img";
@@ -24,7 +25,7 @@
         <Card {item} {shape} {onactivate} {onmenu} />
       {/each}
       {#if onmissing}
-        {#each missing as m (`${m.mediaType}-${m.tmdbId}`)}
+        {#each missing.filter((m) => !taste.isHidden(m)) as m (`${m.mediaType}-${m.tmdbId}`)}
           <MissingCard item={m} onactivate={onmissing} />
         {/each}
       {/if}

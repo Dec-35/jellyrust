@@ -25,6 +25,8 @@ export interface BaseItem {
   id: string;
   name: string;
   type: string;
+  /** External ids: "Tmdb", "Tvdb", "Imdb". */
+  providerIds?: Record<string, string>;
   mediaType?: string | null;
   collectionType?: string | null;
   overview?: string | null;

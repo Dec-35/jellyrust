@@ -2,6 +2,7 @@
   // Page for a title the library doesn't have (from TMDB): the only place
   // to send something to Radarr/Sonarr. Split button: add (automatic
   // search) or interactive search.
+  import TasteButtons from "../components/TasteButtons.svelte";
   import Check from "@lucide/svelte/icons/check";
   import ListFilter from "@lucide/svelte/icons/list-filter";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -157,6 +158,7 @@
             </button>
           </div>
         {/if}
+        <TasteButtons mediaType={details.mediaType} tmdbId={details.tmdbId} title={details.title} />
       </div>
       {#if download}
         <p class="dim small">{download.title}{download.timeLeft ? ` · ${download.timeLeft} left` : ""}</p>
@@ -228,7 +230,7 @@
   .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; }
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
-  .actions { margin-top: var(--sp-2); }
+  .actions { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
 
   /* Split button: main action + interactive search, joined. */
   .split { display: inline-flex; border-radius: var(--radius); box-shadow: var(--shadow-1); }

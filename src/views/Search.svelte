@@ -1,5 +1,6 @@
 <script lang="ts">
   // Library search plus, with a TMDB key, titles the library doesn't have.
+  import { taste } from "../lib/taste.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import { onMount } from "svelte";
@@ -100,7 +101,7 @@
     {#each results as item (item.id)}
       <Card {item} shape={item.type === "Episode" ? "landscape" : "poster"} onactivate={onopen} />
     {/each}
-    {#each missing as item (`${item.mediaType}-${item.tmdbId}`)}
+    {#each missing.filter((m) => !taste.isHidden(m)) as item (`${item.mediaType}-${item.tmdbId}`)}
       <MissingCard {item} onactivate={onopentmdb} />
     {/each}
   </div>

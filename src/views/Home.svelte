@@ -87,14 +87,14 @@
     menu.open(x, y, label(i), [
       ...common(i),
       {
-        label: "Remove from Next Up",
+        label: "Remove from Next up",
         danger: true,
         run: act(async () => {
           // Clears the resume point (in-progress items); episodes are also
           // hidden until you watch further in that show.
           if (i.userData?.playbackPositionTicks) await api.resetProgress(i.id);
           if (i.type === "Episode") await api.hideFromNextUp(i.id);
-        }, `Removed “${label(i)}” from Next Up`),
+        }, `Removed “${label(i)}” from Next up`),
       },
     ]);
 

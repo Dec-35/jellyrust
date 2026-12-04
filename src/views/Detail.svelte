@@ -4,6 +4,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Play from "@lucide/svelte/icons/play";
   import Row from "../components/Row.svelte";
+  import TasteButtons from "../components/TasteButtons.svelte";
   import SubtitleFinder from "../components/SubtitleFinder.svelte";
   import Trailer from "../components/Trailer.svelte";
   import { api, errorText } from "../lib/api";
@@ -129,6 +130,12 @@
   const hdr = $derived(video?.videoRange === "HDR" ? (video.videoRangeType ?? "HDR") : null);
   const IMAGE_SUBS = ["pgssub", "pgs", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub"];
   const onlyImageSubs = $derived(subs.length > 0 && subs.every((s) => IMAGE_SUBS.includes((s.codec ?? "").toLowerCase())));
+  // Thumbs for movies and shows with a TMDB id.
+  const tasteTarget = $derived.by(() => {
+    const tmdbId = Number(item?.providerIds?.Tmdb);
+    if (!item || !tmdbId || (item.type !== "Movie" && item.type !== "Series")) return null;
+    return { mediaType: (item.type === "Movie" ? "movie" : "tv") as "movie" | "tv", tmdbId, title: item.name };
+  });
   const canFindSubs = $derived(bazarr && (item?.type === "Movie" || item?.type === "Episode"));
   const subsTitle = $derived(
     item?.type === "Episode" ? `${item.seriesName ?? ""} ${episodeCode(item)}`.trim() : (item?.name ?? ""),
@@ -182,6 +189,7 @@
         {#if canFindSubs}
           <button onclick={() => (finding = { id: item!.id, title: subsTitle })}><Captions size={18} /> Subtitles</button>
         {/if}
+        {#if tasteTarget}<TasteButtons {...tasteTarget} />{/if}
       </div>
       {#if item.type !== "Series" && (audio.length > 1 || subs.length)}
         <div class="tracks small">
@@ -312,8 +320,7 @@
   .badge.hdr { color: var(--warning); }
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
-  .actions { display: flex; gap: 10px; margin-top: 6px; }
-  .actions button { display: inline-flex; align-items: center; gap: 8px; }
+  .actions { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
   .tracks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
   .tracks label { display: flex; align-items: center; gap: 10px; }
   select { max-width: 320px; }

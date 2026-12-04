@@ -16,6 +16,7 @@ mod secrets;
 mod snapshots;
 mod state;
 mod subtitles;
+mod taste;
 mod tmdb;
 mod trailers;
 mod updates;
@@ -151,6 +152,9 @@ pub fn run() {
             discover::library_recommendations,
             discover::get_trending,
             snapshots::get_snapshot,
+            taste::set_opinion,
+            taste::get_opinion,
+            taste::get_disliked,
             downloads::get_downloads,
             downloads::remove_download,
             downloads::search_request,

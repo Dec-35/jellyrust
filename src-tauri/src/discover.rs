@@ -133,7 +133,14 @@ pub async fn library_recommendations(state: State<'_, AppState>, item_id: String
     let Some(id) = item.provider_ids.get("Tmdb").and_then(|t| t.parse().ok()) else { return Ok(vec![]) };
     let (recs, owned) = tokio::join!(tmdb.recommendations(kind, id), owned(&state, &client));
     let owned = owned?;
-    Ok(recs?.into_iter().filter(|i| !owned.contains_key(&owned_key(&i.media_type, i.tmdb_id))).collect())
+    let disliked = crate::taste::load(&state).await.disliked();
+    Ok(recs?
+        .into_iter()
+        .filter(|i| {
+            let k = owned_key(&i.media_type, i.tmdb_id);
+            !owned.contains_key(&k) && !disliked.contains(&k)
+        })
+        .collect())
 }
 
 /// Background trailer for a TMDB page (same cache as library trailers).
@@ -171,8 +178,10 @@ async fn trending_inner(state: &AppState, window: String) -> Result<Vec<TmdbItem
         }
     };
     let owned = owned(&state, &state.client().await?).await?;
+    let disliked = crate::taste::load(state).await.disliked();
     Ok(list
         .into_iter()
+        .filter(|i| !disliked.contains(&owned_key(&i.media_type, i.tmdb_id)))
         .map(|mut i| {
             i.library_item_id = owned.get(&owned_key(&i.media_type, i.tmdb_id)).cloned();
             i
@@ -188,6 +197,8 @@ const SYNC_EPISODES: u32 = 500;
 const RECENT_SEEDS: usize = 6;
 const OLDER_SEEDS: usize = 3;
 const FAVOURITE_SEEDS: usize = 2;
+/// Liked titles always seed recommendations (most recent first).
+const LIKED_SEEDS: usize = 3;
 
 fn user_id_of(cfg: &crate::config::Config) -> Option<String> {
     cfg.session.as_ref().map(|s| s.user_id.clone())
@@ -302,14 +313,32 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
     let (favourites, owned) = tokio::join!(client.favourite_titles(), owned(&state, &client));
     let owned = owned?;
     let watched = load_history(&state).await;
+    let taste = crate::taste::load(state).await;
+    let disliked = taste.disliked();
 
-    let mut seeds: Vec<(String, String, u64)> =
-        watched.seeds(RECENT_SEEDS, OLDER_SEEDS).into_iter().map(|e| (e.title, e.media_type, e.tmdb_id)).collect();
+    // Liked titles first, then watch history and favourites; never a title
+    // the user isn't interested in.
+    let liked: Vec<(String, String, u64)> =
+        taste.liked().into_iter().take(LIKED_SEEDS).map(|e| (e.title, e.media_type, e.tmdb_id)).collect();
+    let liked_keys: std::collections::HashSet<String> = liked.iter().map(|s| owned_key(&s.1, s.2)).collect();
+    let mut seeds = liked;
+    let mut add_seeds = |more: Vec<(String, String, u64)>, limit: usize| {
+        let mut n = 0;
+        for s in more {
+            let k = owned_key(&s.1, s.2);
+            if n < limit && !disliked.contains(&k) && !seeds.iter().any(|o| o.1 == s.1 && o.2 == s.2) {
+                seeds.push(s);
+                n += 1;
+            }
+        }
+    };
+    add_seeds(
+        watched.seeds(RECENT_SEEDS, OLDER_SEEDS).into_iter().map(|e| (e.title, e.media_type, e.tmdb_id)).collect(),
+        RECENT_SEEDS + OLDER_SEEDS,
+    );
     let mut favs = favourites.unwrap_or_default();
     fastrand::shuffle(&mut favs);
-    let extra: Vec<_> =
-        favs.into_iter().filter(|f| !seeds.iter().any(|s| s.1 == f.1 && s.2 == f.2)).take(FAVOURITE_SEEDS).collect();
-    seeds.extend(extra);
+    add_seeds(favs, FAVOURITE_SEEDS);
 
     let mut tasks = tokio::task::JoinSet::new();
     for (i, (_, kind, id)) in seeds.iter().cloned().enumerate() {
@@ -326,7 +355,7 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
     }
     let seen = |i: &TmdbItem| {
         let k = owned_key(&i.media_type, i.tmdb_id);
-        owned.contains_key(&k) || watched.contains(&history::key(&i.media_type, i.tmdb_id))
+        owned.contains_key(&k) || disliked.contains(&k) || watched.contains(&history::key(&i.media_type, i.tmdb_id))
     };
     let mut rows = vec![];
     let blended = tmdb::blend(&lists, &seen, 24);
@@ -336,7 +365,8 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
     for (seed, list) in seeds.iter().zip(&lists) {
         let items: Vec<_> = list.iter().filter(|i| !seen(i)).take(16).cloned().collect();
         if items.len() >= 6 {
-            rows.push(RecRow { title: format!("Because you watched {}", seed.0), items });
+            let why = if liked_keys.contains(&owned_key(&seed.1, seed.2)) { "liked" } else { "watched" };
+            rows.push(RecRow { title: format!("Because you {why} {}", seed.0), items });
         }
         if rows.len() >= 4 {
             break;

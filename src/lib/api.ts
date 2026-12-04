@@ -81,6 +81,11 @@ export const api = {
   removeDownload: (service: ArrService, ids: number[], blocklist: boolean) =>
     invoke<void>("remove_download", { service, ids, blocklist }),
   searchRequest: (mediaType: string, arrId: number) => invoke<void>("search_request", { mediaType, arrId }),
+  setOpinion: (mediaType: string, tmdbId: number, title: string, opinion: "like" | "dislike" | null) =>
+    invoke<void>("set_opinion", { mediaType, tmdbId, title, opinion }),
+  getOpinion: (mediaType: string, tmdbId: number) =>
+    invoke<"like" | "dislike" | null>("get_opinion", { mediaType, tmdbId }),
+  disliked: () => invoke<string[]>("get_disliked"),
   forgetRequest: (mediaType: string, tmdbId: number) => invoke<void>("forget_request", { mediaType, tmdbId }),
   setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
   prepareTrailer: (itemId: string) => invoke<string | null>("prepare_trailer", { itemId }),

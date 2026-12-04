@@ -2,6 +2,7 @@
   // Horizontal row of TMDB titles the library doesn't have.
   import type { Snippet } from "svelte";
   import MissingCard from "./MissingCard.svelte";
+  import { taste } from "../lib/taste.svelte";
   import type { TmdbItem } from "../lib/types";
 
   let { title, items, onactivate, actions, always = false }: {
@@ -13,16 +14,18 @@
     /** Render even while empty (e.g. while switching a toggle). */
     always?: boolean;
   } = $props();
+
+  const shown = $derived(items.filter((i) => !taste.isHidden(i)));
 </script>
 
-{#if items.length || always}
+{#if shown.length || always}
   <section>
     <div class="head">
       <h2>{title}</h2>
       {#if actions}{@render actions()}{/if}
     </div>
     <div class="scroller">
-      {#each items as item (`${item.mediaType}-${item.tmdbId}`)}
+      {#each shown as item (`${item.mediaType}-${item.tmdbId}`)}
         <MissingCard {item} {onactivate} />
       {/each}
     </div>

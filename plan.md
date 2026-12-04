@@ -11,7 +11,7 @@
 - **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
 - **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
 - **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
-- **v2 — in progress (branch `v2`).** Built, to test: Bazarr subtitles; design system (`docs/design-system.html`) applied app-wide; Downloads page + arrival notifications; instant start from saved home data.
+- **v2 — in progress (branch `v2`).** Built, to test: Bazarr subtitles; design system (`docs/design-system.html`) applied app-wide; Downloads page + arrival notifications; instant start from saved home data; thumbs up/down.
 
 ## Stack and architecture
 
@@ -98,7 +98,7 @@ No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
 ## v2: Polish and integration
 
 - **Embedded mpv:** render inside your window using the mpv render API, with your own overlay controls (seek bar, skip intro, up-next card). Only attempt this once v1 is stable. HDR with a compositing UI is the hardest part, and on Linux it also depends on WebKitGTK and compositor support.
-- **Better recommendations:** blend TMDB recommendations with your own signals (rewatches, abandonment, time of day) and allow thumbs up/down feedback.
+- **Better recommendations (thumbs built).** Thumbs up/down on detail pages; right-click on TMDB cards → More like this / Not interested. Liked titles always seed recommendations ("Because you liked…" rows); not-interested titles never seed and are filtered from recommendations, Popular, More like this and search, immediately in the UI. Stored per user. Left: implicit signals (rewatches, abandonment).
 - **Subtitle extras (Bazarr: built).** Settings → Bazarr (URL + key). Movie and episode pages get a Subtitles dialog: present and missing languages from Bazarr's profile, one-click automatic search per missing language, and a provider search to pick a file. Jellyfin rescans the item afterwards (admin accounts; otherwise at the next library scan). Ids are mapped through Radarr/Sonarr. Left: per-show subtitle profiles.
 - **Skip intro and credits:** use Jellyfin's chapter or segment data.
 - **Fast startup (built).** The last home rows, library tabs, recommendations and trending lists are saved per user (JSON in the cache dir, cleared on sign-out). The home page paints from them at once and swaps in fresh data; if the server is unreachable, the saved rows stay with a notice. Posters are already on disk (image cache). SQLite turned out unnecessary for this.
