@@ -1,11 +1,12 @@
 <script lang="ts">
   // Horizontal row of TMDB titles the library doesn't have.
   import type { Snippet } from "svelte";
+  import Carousel from "./Carousel.svelte";
   import MissingCard from "./MissingCard.svelte";
   import { taste } from "../lib/taste.svelte";
   import type { TmdbItem } from "../lib/types";
 
-  let { title, items, onactivate, actions, always = false }: {
+  let { title, items, onactivate, actions, always = false, arrows = false }: {
     title: string;
     items: TmdbItem[];
     onactivate: (item: TmdbItem) => void;
@@ -13,6 +14,8 @@
     actions?: Snippet;
     /** Render even while empty (e.g. while switching a toggle). */
     always?: boolean;
+    /** Hover chevrons that scroll the list. */
+    arrows?: boolean;
   } = $props();
 
   const shown = $derived(items.filter((i) => !taste.isHidden(i)));
@@ -24,11 +27,13 @@
       <h2>{title}</h2>
       {#if actions}{@render actions()}{/if}
     </div>
-    <div class="scroller">
-      {#each shown as item (`${item.mediaType}-${item.tmdbId}`)}
-        <MissingCard {item} {onactivate} />
-      {/each}
-    </div>
+    <Carousel enabled={arrows}>
+      <div class="scroller">
+        {#each shown as item (`${item.mediaType}-${item.tmdbId}`)}
+          <MissingCard {item} {onactivate} />
+        {/each}
+      </div>
+    </Carousel>
   </section>
 {/if}
 

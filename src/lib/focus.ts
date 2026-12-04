@@ -4,7 +4,7 @@
 
 export type Direction = "up" | "down" | "left" | "right";
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]):not([data-nofocus]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 function visible(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect();

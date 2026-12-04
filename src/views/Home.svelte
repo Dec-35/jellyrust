@@ -116,8 +116,9 @@
     <p class="chip warn offline">Can't reach the server. Showing what was here last time.</p>
   {/if}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
-  <Row title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
-  <Row title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  <div class="rows">
+  <Row arrows title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
+  <Row arrows title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
   {#snippet windowToggle()}
     <div class="toggle sm" role="group" aria-label="Popular period">
       {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
@@ -128,14 +129,15 @@
     </div>
   {/snippet}
   {#each recs.slice(0, 1) as row (row.title)}
-    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
   {#if trendingLoaded}
-    <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
+    <MissingRow arrows title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
   {/if}
   {#each recs.slice(1) as row (row.title)}
-    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
+  </div>
 {/if}
 
 <style>
@@ -145,4 +147,7 @@
   .card-sk { flex: none; width: var(--card-landscape); aspect-ratio: 16 / 9; }
   .offline { margin: 0 var(--pad-page) var(--sp-3); }
   .pad { padding: 0 var(--pad-page); }
+  .rows :global(section) { margin-bottom: var(--sp-7); }
+  .rows :global(.scroller) { scrollbar-width: none; }
+  .rows :global(.scroller::-webkit-scrollbar) { display: none; }
 </style>

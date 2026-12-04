@@ -1,11 +1,12 @@
 <script lang="ts">
   import { taste } from "../lib/taste.svelte";
   import Card from "./Card.svelte";
+  import Carousel from "./Carousel.svelte";
   import MissingCard from "./MissingCard.svelte";
   import type { Shape } from "../lib/img";
   import type { BaseItem, TmdbItem } from "../lib/types";
 
-  let { title, items, shape = "poster", onactivate, onmenu, missing = [], onmissing }: {
+  let { title, items, shape = "poster", onactivate, onmenu, missing = [], onmissing, arrows = false }: {
     title: string;
     items: BaseItem[];
     shape?: Shape;
@@ -14,22 +15,26 @@
     /** TMDB titles not in the library, shown after `items` (posters only). */
     missing?: TmdbItem[];
     onmissing?: (item: TmdbItem) => void;
+    /** Hover chevrons that scroll the list. */
+    arrows?: boolean;
   } = $props();
 </script>
 
 {#if items.length || (missing.length && onmissing)}
   <section>
     <h2>{title}</h2>
-    <div class="scroller">
-      {#each items as item (item.id)}
-        <Card {item} {shape} {onactivate} {onmenu} />
-      {/each}
-      {#if onmissing}
-        {#each missing.filter((m) => !taste.isHidden(m)) as m (`${m.mediaType}-${m.tmdbId}`)}
-          <MissingCard item={m} onactivate={onmissing} />
+    <Carousel enabled={arrows}>
+      <div class="scroller">
+        {#each items as item (item.id)}
+          <Card {item} {shape} {onactivate} {onmenu} />
         {/each}
-      {/if}
-    </div>
+        {#if onmissing}
+          {#each missing.filter((m) => !taste.isHidden(m)) as m (`${m.mediaType}-${m.tmdbId}`)}
+            <MissingCard item={m} onactivate={onmissing} />
+          {/each}
+        {/if}
+      </div>
+    </Carousel>
   </section>
 {/if}
 
