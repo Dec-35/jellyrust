@@ -54,6 +54,10 @@ jobs:
         - /opt/ghc:/host/ghc
         - /opt/hostedtoolcache:/host/toolcache
         - /usr/local/share/boost:/host/boost
+        # Flatpak's system installation on a real disk (a fresh volume is
+        # seeded with the image's preinstalled SDK). On the image's overlay
+        # filesystem, updating the SDK fails with "Invalid cross-device link".
+        - /var/lib/flatpak
     steps:
       - name: Free disk space
         run: |
