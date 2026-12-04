@@ -46,7 +46,8 @@
     display: flex;
     gap: var(--gap);
     overflow-x: auto;
-    padding: 6px var(--pad-page) 10px;
+    padding: var(--focus-room) var(--pad-page);
+    margin: calc(6px - var(--focus-room)) 0 calc(10px - var(--focus-room));
     scroll-padding: 0 var(--pad-page);
     scrollbar-width: thin;
   }

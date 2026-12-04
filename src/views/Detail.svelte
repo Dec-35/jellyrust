@@ -328,7 +328,7 @@
   section { margin-bottom: 28px; }
   h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
 
-  .tabs { display: flex; gap: 6px; padding: 0 var(--pad-page) 12px; overflow-x: auto; }
+  .tabs { display: flex; gap: 6px; padding: 6px var(--pad-page) 12px; margin-top: -6px; overflow-x: auto; }
   .tabs button { background: none; white-space: nowrap; }
   .tabs button.active { background: var(--bg-raised); }
   .episodes { list-style: none; margin: 0; padding: 0 var(--pad-page); display: flex; flex-direction: column; gap: 8px; }

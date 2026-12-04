@@ -36,6 +36,8 @@
   --sp-6: 32px;
   --sp-7: 48px;
   --gap: 16px;
+  /* Space a scrolling list needs around cards for their zoom and focus ring. */
+  --focus-room: 16px;
   --pad-page: 32px;
 
   --shadow-1: 0 6px 20px #0006;
