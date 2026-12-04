@@ -167,6 +167,106 @@ impl JellyfinClient {
         Ok(page.items)
     }
 
+    /// Every movie and show in the library by TMDB id (`movie:<id>` /
+    /// `tv:<id>` → Jellyfin item id), to tell which TMDB titles are here.
+    pub async fn owned_tmdb_ids(&self) -> Result<std::collections::HashMap<String, String>> {
+        let uid = self.user_id()?;
+        let page: ItemsPage = self
+            .get(
+                "Items",
+                &[
+                    ("userId", uid),
+                    ("recursive", "true"),
+                    ("includeItemTypes", "Movie,Series"),
+                    ("fields", "ProviderIds"),
+                    ("enableImages", "false"),
+                    ("enableUserData", "false"),
+                ],
+            )
+            .await?;
+        Ok(page
+            .items
+            .into_iter()
+            .filter_map(|i| {
+                let id = i.provider_ids.get("Tmdb")?;
+                Some((format!("{}:{id}", if i.item_type == "Series" { "tv" } else { "movie" }), i.id))
+            })
+            .collect())
+    }
+
+    /// Watched movies and shows with their TMDB ids and last watch date,
+    /// for the app's own history. Episodes count as their series; only the
+    /// `episode_limit` most recent episodes are scanned.
+    pub async fn played_titles(&self, episode_limit: u32) -> Result<Vec<crate::history::Entry>> {
+        use crate::history::{Entry, parse_iso};
+        let uid = self.user_id()?;
+        let limit = episode_limit.to_string();
+        let base = [("userId", uid), ("recursive", "true"), ("filters", "IsPlayed"), ("enableImages", "false")];
+        let movies = async {
+            let q = [&base[..], &[("includeItemTypes", "Movie"), ("fields", "ProviderIds")]].concat();
+            self.get::<ItemsPage>("Items", &q).await
+        };
+        let episodes = async {
+            let q = [&base[..], &[("includeItemTypes", "Episode"), ("sortBy", "DatePlayed"), ("sortOrder", "Descending"), ("limit", limit.as_str())]].concat();
+            self.get::<ItemsPage>("Items", &q).await
+        };
+        let (movies, episodes) = tokio::try_join!(movies, episodes)?;
+        let date = |i: &BaseItem| i.user_data.as_ref().and_then(|u| u.last_played_date.as_deref()).and_then(parse_iso).unwrap_or(0);
+        let mut out: Vec<Entry> = movies
+            .items
+            .iter()
+            .filter_map(|m| {
+                let tmdb = m.provider_ids.get("Tmdb")?.parse().ok()?;
+                Some(Entry { media_type: "movie".into(), tmdb_id: tmdb, title: m.name.clone(), last_watched: date(m) })
+            })
+            .collect();
+        // Latest watch per series, then the series' own TMDB ids.
+        let mut series: std::collections::HashMap<String, i64> = Default::default();
+        for e in &episodes.items {
+            if let Some(sid) = &e.series_id {
+                let t = series.entry(sid.clone()).or_insert(0);
+                *t = (*t).max(date(e));
+            }
+        }
+        if !series.is_empty() {
+            let ids: Vec<&str> = series.keys().map(String::as_str).collect();
+            for chunk in ids.chunks(100) {
+                let ids = chunk.join(",");
+                let q = [("userId", uid), ("ids", ids.as_str()), ("fields", "ProviderIds"), ("enableImages", "false")];
+                for s in self.get::<ItemsPage>("Items", &q).await?.items {
+                    let Some(tmdb) = s.provider_ids.get("Tmdb").and_then(|t| t.parse().ok()) else { continue };
+                    let when = series.get(&s.id).copied().unwrap_or(0);
+                    out.push(Entry { media_type: "tv".into(), tmdb_id: tmdb, title: s.name.clone(), last_watched: when });
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Favourite movies and shows as (title, "movie"/"tv", TMDB id).
+    pub async fn favourite_titles(&self) -> Result<Vec<(String, String, u64)>> {
+        let uid = self.user_id()?;
+        let q = [
+            ("userId", uid),
+            ("recursive", "true"),
+            ("filters", "IsFavorite"),
+            ("includeItemTypes", "Movie,Series"),
+            ("fields", "ProviderIds"),
+            ("enableImages", "false"),
+            ("limit", "50"),
+        ];
+        Ok(self
+            .get::<ItemsPage>("Items", &q)
+            .await?
+            .items
+            .into_iter()
+            .filter_map(|i| {
+                let tmdb = i.provider_ids.get("Tmdb")?.parse().ok()?;
+                Some((i.name, if i.item_type == "Series" { "tv" } else { "movie" }.to_owned(), tmdb))
+            })
+            .collect())
+    }
+
     pub async fn search(&self, term: &str, limit: u32) -> Result<Vec<BaseItem>> {
         let uid = self.user_id()?;
         let limit = limit.to_string();

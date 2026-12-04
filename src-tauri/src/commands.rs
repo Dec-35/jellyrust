@@ -8,6 +8,7 @@ use crate::error::{AppError, Result};
 use crate::jellyfin::{JellyfinClient, models::*, normalize_server_url};
 use crate::playback::PlayOptions;
 use crate::player::{Player, PlayerInfo};
+use crate::arr::{ArrConfig, Service};
 use crate::state::{AppState, NowPlaying};
 use crate::subtitles::{self, SubtitleStyle};
 use crate::{playback, platform, secrets};
@@ -54,20 +55,47 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
 pub struct Settings {
     autoplay_next: bool,
     trailers: bool,
+    tmdb_configured: bool,
+    radarr: ArrSummary,
+    sonarr: ArrSummary,
     subtitle_style: SubtitleStyle,
     default_subtitle_style: SubtitleStyle,
     now_playing: Option<NowPlaying>,
 }
 
+/// Radarr/Sonarr settings as the Settings page shows them.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArrSummary {
+    #[serde(flatten)]
+    config: ArrConfig,
+    has_key: bool,
+    /// URL, key, profile and folder all set: titles can be added.
+    ready: bool,
+}
+
+impl ArrSummary {
+    fn new(config: ArrConfig, has_key: bool) -> Self {
+        Self { ready: has_key && config.ready(), config, has_key }
+    }
+}
+
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
-    let (autoplay_next, trailers, subtitle_style) = {
+    let (autoplay_next, trailers, subtitle_style, cfg_arr) = {
         let cfg = state.config.lock().await;
-        (cfg.autoplay_next(), cfg.trailers(), cfg.subtitle_style())
+        (cfg.autoplay_next(), cfg.trailers(), cfg.subtitle_style(), (cfg.radarr.clone(), cfg.sonarr.clone()))
     };
+    let cfg_arr = (
+        ArrSummary::new(cfg_arr.0, crate::discover::arr_key(&state, Service::Radarr).await.is_some()),
+        ArrSummary::new(cfg_arr.1, crate::discover::arr_key(&state, Service::Sonarr).await.is_some()),
+    );
     Ok(Settings {
         autoplay_next,
         trailers,
+        tmdb_configured: crate::discover::tmdb_client(&state).await.is_some(),
+        radarr: cfg_arr.0,
+        sonarr: cfg_arr.1,
         subtitle_style,
         default_subtitle_style: SubtitleStyle::default(),
         now_playing: state.now_playing.lock().await.clone(),
@@ -262,7 +290,14 @@ pub async fn search(state: State<'_, AppState>, term: String) -> Result<Vec<Base
 
 #[tauri::command]
 pub async fn mark_played(state: State<'_, AppState>, item_id: String, played: bool) -> Result<()> {
-    state.client().await?.set_played(&item_id, played).await
+    let client = state.client().await?;
+    client.set_played(&item_id, played).await?;
+    if played {
+        if let Ok(item) = client.item(&item_id).await {
+            crate::discover::record_watched(&state, &client, &item).await;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

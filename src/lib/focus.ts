@@ -23,7 +23,7 @@ function overlap(a0: number, a1: number, b0: number, b1: number): number {
 export function moveFocus(dir: Direction): boolean {
   const current = document.activeElement as HTMLElement | null;
   // An open menu/dialog traps focus.
-  const scope: ParentNode = document.querySelector<HTMLElement>('[role="menu"]') ?? document;
+  const scope: ParentNode = document.querySelector<HTMLElement>('[role="menu"], [role="dialog"]') ?? document;
   const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible);
   if (!current || current === document.body || !all.includes(current)) {
     const first =

@@ -5,13 +5,14 @@
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
-  import type { BaseItem, MediaStream, PlayOptions } from "../lib/types";
+  import type { BaseItem, MediaStream, PlayOptions, TmdbItem } from "../lib/types";
   import { data } from "../lib/ui.svelte";
 
-  let { id, onplay, onopen }: {
+  let { id, onplay, onopen, onopentmdb }: {
     id: string;
     onplay: (item: BaseItem, options?: PlayOptions) => void;
     onopen: (item: BaseItem) => void;
+    onopentmdb: (item: TmdbItem) => void;
   } = $props();
 
   // Track choice (Jellyfin stream indices); initialised from the server's
@@ -26,6 +27,8 @@
   let episodes = $state<BaseItem[]>([]);
   let nextUp = $state<BaseItem | null>(null);
   let similar = $state<BaseItem[]>([]);
+  // TMDB recommendations not in the library, after Jellyfin's similar items.
+  let similarMissing = $state<TmdbItem[]>([]);
   let current = ""; // id being loaded; drops stale responses
   let trailerShowing = $state(false);
 
@@ -38,6 +41,7 @@
       episodes = [];
       nextUp = null;
       similar = [];
+      similarMissing = [];
     }
     error = null;
     try {
@@ -49,7 +53,10 @@
         audioIndex = src?.defaultAudioStreamIndex ?? undefined;
         subtitleIndex = src?.defaultSubtitleStreamIndex ?? -1;
       }
-      if (!soft) api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});
+      if (!soft) {
+        api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});
+        api.libraryRecommendations(itemId).then((m) => current === itemId && (similarMissing = m), () => {});
+      }
       if (it.type === "Series") {
         const [ss, nu] = await Promise.all([api.seasons(itemId), api.seriesNextUp(itemId)]);
         if (current !== itemId) return;
@@ -125,7 +132,7 @@
   <section class="hero">
     {#if backdrop}<img class="bg" class:faded={trailerShowing} src={backdrop} alt="" />{/if}
     {#if item.remoteTrailers?.length && (item.type === "Movie" || item.type === "Series")}
-      {#key item.id}<Trailer itemId={item.id} bind:showing={trailerShowing} />{/key}
+      {#key item.id}<Trailer load={() => api.prepareTrailer(item!.id)} bind:showing={trailerShowing} />{/key}
     {/if}
     <div class="head">
       {#if item.type === "Episode" && item.seriesId}
@@ -233,7 +240,7 @@
     </section>
   {/if}
 
-  <Row title="More like this" items={similar} onactivate={onopen} />
+  <Row title="More like this" items={similar} onactivate={onopen} missing={similarMissing} onmissing={onopentmdb} />
 {/if}
 
 <style>

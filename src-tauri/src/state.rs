@@ -24,6 +24,14 @@ pub struct AppState {
     /// What the player shows right now (for the subtitle panel).
     pub now_playing: Mutex<Option<NowPlaying>>,
     pub trailers: Trailers,
+    /// Service API keys read from the keyring (by account), cached.
+    pub api_keys: Mutex<std::collections::HashMap<String, Option<String>>>,
+    /// Library TMDB ids (user id, fetched at, ids), refreshed every few minutes.
+    pub owned_tmdb: Mutex<Option<(String, std::time::Instant, std::collections::HashMap<String, String>)>>,
+    /// Home recommendations (user id, computed at, rows).
+    /// Serialises watch-history file updates.
+    pub history_lock: Mutex<()>,
+    pub recommendations: Mutex<Option<(String, std::time::Instant, Vec<crate::discover::RecRow>)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]

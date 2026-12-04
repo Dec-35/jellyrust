@@ -1,6 +1,9 @@
+mod arr;
 mod commands;
+mod discover;
 mod config;
 mod error;
+mod history;
 mod images;
 mod jellyfin;
 mod playback;
@@ -9,6 +12,7 @@ mod player;
 mod secrets;
 mod state;
 mod subtitles;
+mod tmdb;
 mod trailers;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -59,7 +63,12 @@ pub fn run() {
                 quit_when_idle: AtomicBool::new(false),
                     now_playing: Mutex::new(None),
                     trailers: trailers::Trailers::new(trailer_cache),
+                    api_keys: Mutex::new(Default::default()),
+                    owned_tmdb: Mutex::new(None),
+                    recommendations: Mutex::new(None),
+                    history_lock: Mutex::new(()),
             });
+            discover::spawn_history_sync(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
@@ -113,6 +122,21 @@ pub fn run() {
             commands::set_subtitle_delay,
             commands::set_trailers,
             commands::prepare_trailer,
+            discover::search_missing,
+            discover::set_tmdb_key,
+            discover::tmdb_details,
+            discover::prepare_tmdb_trailer,
+            discover::get_recommendations,
+            discover::arr_connect,
+            discover::arr_options,
+            discover::arr_set_defaults,
+            discover::arr_disconnect,
+            discover::arr_state,
+            discover::arr_add,
+            discover::arr_releases,
+            discover::arr_grab,
+            discover::disk_usage,
+            discover::library_recommendations,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

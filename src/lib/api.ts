@@ -10,6 +10,14 @@ import type {
   SessionInfo,
   Settings,
   SubtitleStyle,
+  TmdbItem,
+  RecRow,
+  TmdbDetails,
+  ArrService,
+  ArrOptions,
+  ArrState,
+  Release,
+  Disk,
 } from "./types";
 
 export const api = {
@@ -39,6 +47,27 @@ export const api = {
   settings: () => invoke<Settings>("get_settings"),
   setAutoplay: (enabled: boolean) => invoke<void>("set_autoplay", { enabled }),
   setSubtitleStyle: (style: SubtitleStyle) => invoke<SubtitleStyle>("set_subtitle_style", { style }),
+  searchMissing: (term: string) => invoke<TmdbItem[]>("search_missing", { term }),
+  setTmdbKey: (key: string) => invoke<void>("set_tmdb_key", { key }),
+  recommendations: (refresh = false) => invoke<RecRow[]>("get_recommendations", { refresh }),
+  tmdbDetails: (mediaType: string, tmdbId: number) => invoke<TmdbDetails>("tmdb_details", { mediaType, tmdbId }),
+  prepareTmdbTrailer: (mediaType: string, tmdbId: number) =>
+    invoke<string | null>("prepare_tmdb_trailer", { mediaType, tmdbId }),
+  arrConnect: (service: ArrService, url: string, key: string) =>
+    invoke<ArrOptions>("arr_connect", { service, url, key }),
+  arrOptions: (service: ArrService) => invoke<ArrOptions>("arr_options", { service }),
+  arrSetDefaults: (service: ArrService, qualityProfileId: number, rootFolder: string) =>
+    invoke<void>("arr_set_defaults", { service, qualityProfileId, rootFolder }),
+  arrDisconnect: (service: ArrService) => invoke<void>("arr_disconnect", { service }),
+  /** `id`: TMDB id for movies, TVDB id for shows. */
+  arrState: (mediaType: string, id: number) => invoke<ArrState>("arr_state", { mediaType, id }),
+  arrAdd: (mediaType: string, id: number) => invoke<ArrState>("arr_add", { mediaType, id }),
+  arrReleases: (mediaType: string, id: number, season?: number) =>
+    invoke<Release[]>("arr_releases", { mediaType, id, season: season ?? null }),
+  libraryRecommendations: (itemId: string) => invoke<TmdbItem[]>("library_recommendations", { itemId }),
+  diskUsage: () => invoke<Disk[]>("disk_usage"),
+  arrGrab: (mediaType: string, guid: string, indexerId: number) =>
+    invoke<void>("arr_grab", { mediaType, guid, indexerId }),
   setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
   prepareTrailer: (itemId: string) => invoke<string | null>("prepare_trailer", { itemId }),
   setSubtitleDelay: (seconds: number) => invoke<void>("set_subtitle_delay", { seconds }),

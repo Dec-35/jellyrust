@@ -5,11 +5,11 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
-  import { api } from "../lib/api";
 
   const VOLUME = 0.15;
 
-  let { itemId, showing = $bindable(false) }: { itemId: string; showing?: boolean } = $props();
+  /** `load` resolves to the downloaded trailer's path (or null: none). */
+  let { load, showing = $bindable(false) }: { load: () => Promise<string | null>; showing?: boolean } = $props();
 
   let src = $state<string | null>(null);
   let video = $state<HTMLVideoElement | null>(null);
@@ -17,7 +17,7 @@
 
   onMount(() => {
     let alive = true;
-    api.prepareTrailer(itemId).then(
+    load().then(
       (path) => alive && path && (src = convertFileSrc(path)),
       (e) => console.warn("trailer:", e),
     );

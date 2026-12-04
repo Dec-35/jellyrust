@@ -148,7 +148,96 @@ export interface NowPlaying {
 export interface Settings {
   autoplayNext: boolean;
   trailers: boolean;
+  tmdbConfigured: boolean;
+  radarr: ArrSummary;
+  sonarr: ArrSummary;
   subtitleStyle: SubtitleStyle;
   defaultSubtitleStyle: SubtitleStyle;
   nowPlaying: NowPlaying | null;
+}
+
+/** A TMDB movie/show that isn't in the library. */
+export interface TmdbItem {
+  tmdbId: number;
+  mediaType: "movie" | "tv";
+  title: string;
+  year?: number | null;
+  overview?: string | null;
+  poster?: string | null;
+  popularity: number;
+}
+
+export interface RecRow {
+  title: string;
+  items: TmdbItem[];
+}
+
+export interface TmdbDetails {
+  tmdbId: number;
+  mediaType: "movie" | "tv";
+  title: string;
+  year?: number | null;
+  overview?: string | null;
+  tagline?: string | null;
+  runtimeMinutes?: number | null;
+  rating?: number | null;
+  genres: string[];
+  poster?: string | null;
+  backdrop?: string | null;
+  cast: { name: string; character?: string | null; profile?: string | null }[];
+  directors: string[];
+  trailers: string[];
+  tvdbId?: number | null;
+  seasons: { number: number; name: string; episodes?: number | null }[];
+  recommendations: TmdbItem[];
+  libraryItemId?: string | null;
+}
+
+export type ArrService = "radarr" | "sonarr";
+
+export interface ArrSummary {
+  url: string;
+  qualityProfileId?: number | null;
+  rootFolder?: string | null;
+  hasKey: boolean;
+  ready: boolean;
+}
+
+export interface ArrOptions {
+  version: string;
+  qualityProfiles: { id: number; name: string }[];
+  rootFolders: { path: string; freeSpace?: number | null }[];
+}
+
+export interface ArrState {
+  id?: number | null;
+  monitored: boolean;
+  complete: boolean;
+  episodes?: [number, number] | null;
+  downloads: { title: string; progress: number; status: string; timeLeft?: string | null }[];
+}
+
+export interface Release {
+  guid: string;
+  indexerId: number;
+  title: string;
+  indexer: string;
+  protocol: string;
+  quality: string;
+  size: number;
+  ageHours: number;
+  seeders?: number | null;
+  leechers?: number | null;
+  customFormatScore: number;
+  languages: string[];
+  rejected: boolean;
+  rejections: string[];
+  fullSeason: boolean;
+}
+
+export interface Disk {
+  path: string;
+  label: string;
+  free: number;
+  total: number;
 }

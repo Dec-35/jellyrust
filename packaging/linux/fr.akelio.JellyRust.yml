@@ -51,11 +51,13 @@ modules:
       # offline (Flathub-style) build.
       build-args:
         - --share=network
+        # Local builds (build.sh) keep cargo/pnpm caches here between runs;
+        # absent in CI, where everything builds from scratch.
+        - --filesystem=/var/tmp/jellyrust-flatpak/cache
     build-commands:
       - npm install -g pnpm@10
-      - pnpm install --frozen-lockfile
-      - pnpm tauri build --no-bundle
-      - install -Dm755 src-tauri/target/release/jellyrust /app/bin/jellyrust
+      - packaging/linux/build-app.sh
+      - install -Dm755 target/jellyrust /app/bin/jellyrust
       - install -Dm644 packaging/linux/fr.akelio.JellyRust.desktop /app/share/applications/fr.akelio.JellyRust.desktop
       - install -Dm644 packaging/linux/fr.akelio.JellyRust.metainfo.xml /app/share/metainfo/fr.akelio.JellyRust.metainfo.xml
       - install -Dm644 packaging/icons/fr.akelio.JellyRust.svg /app/share/icons/hicolor/scalable/apps/fr.akelio.JellyRust.svg
@@ -71,6 +73,7 @@ modules:
           - node_modules
           - dist
           - src-tauri/target
+          - target
           - src-tauri/gen
           - .flatpak-builder
           - packaging/linux/build-dir

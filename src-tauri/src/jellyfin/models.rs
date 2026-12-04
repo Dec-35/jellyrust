@@ -35,6 +35,8 @@ pub struct UserData {
     pub played_percentage: Option<f64>,
     pub unplayed_item_count: Option<u32>,
     pub is_favorite: bool,
+    /// ISO 8601, UTC.
+    pub last_played_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -80,6 +82,8 @@ pub struct BaseItem {
     pub chapters: Vec<Chapter>,
     /// Trailer links from metadata providers (usually YouTube).
     pub remote_trailers: Vec<RemoteTrailer>,
+    /// External ids ("Tmdb", "Imdb", "Tvdb"...).
+    pub provider_ids: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

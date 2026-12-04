@@ -53,3 +53,8 @@ export function logoImage(item: BaseItem, width: number): string | null {
 export function personImage(id: string, tag: string | null | undefined, width: number): string | null {
   return tag ? url(id, "Primary", width, tag) : null;
 }
+
+/** TMDB image (poster, backdrop, profile) through the same image proxy/cache. */
+export function tmdbPoster(file: string | null | undefined, width: number): string | null {
+  return file ? `${BASE}tmdb/${encodeURIComponent(file)}?w=${px(width)}` : null;
+}

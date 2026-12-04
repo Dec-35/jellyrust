@@ -2,13 +2,17 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { api, errorText } from "./lib/api";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import House from "@lucide/svelte/icons/house";
+  import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
+  import UserMenu from "./components/UserMenu.svelte";
   import { moveFocus, type Direction } from "./lib/focus";
   import { menu, openMenuForFocused } from "./lib/menu.svelte";
   import { startGamepad } from "./lib/gamepad";
   import { nav } from "./lib/router.svelte";
   import { toast } from "./lib/toast.svelte";
-  import type { BaseItem, PlayOptions, SessionInfo } from "./lib/types";
+  import type { BaseItem, PlayOptions, SessionInfo, TmdbItem } from "./lib/types";
   import { data, ui } from "./lib/ui.svelte";
   import Detail from "./views/Detail.svelte";
   import Home from "./views/Home.svelte";
@@ -16,10 +20,14 @@
   import Login from "./views/Login.svelte";
   import Search from "./views/Search.svelte";
   import Settings from "./views/Settings.svelte";
+  import TmdbDetail from "./views/TmdbDetail.svelte";
 
   let booted = $state(false);
   let session = $state<SessionInfo | null>(null);
   let views = $state<BaseItem[]>([]);
+  // Only video libraries get a header button (music/books aren't supported).
+  const movies = $derived(views.find((v) => v.collectionType === "movies"));
+  const shows = $derived(views.find((v) => v.collectionType === "tvshows"));
   let fullscreen = false;
 
   onMount(() => {
@@ -64,6 +72,10 @@
     // Seasons have no page of their own: show the series.
     const id = item.type === "Season" && item.seriesId ? item.seriesId : item.id;
     nav.push({ name: "item", id });
+  }
+
+  function openTmdb(item: TmdbItem) {
+    nav.push({ name: "tmdb", mediaType: item.mediaType, tmdbId: item.tmdbId });
   }
 
   async function play(item: BaseItem, options?: PlayOptions) {
@@ -126,29 +138,40 @@
 {:else}
   {@const route = nav.route}
   <nav>
-    {#if nav.canBack}<button onclick={nav.back} aria-label="Back">←</button>{/if}
-    <button class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })}>Home</button>
-    {#each views as v (v.id)}
-      <button
-        class:active={route.name === "library" && route.library.id === v.id}
-        onclick={() => nav.root({ name: "library", library: v })}>{v.name}</button>
+    {#if nav.canBack}
+      <button class="icon" onclick={nav.back} aria-label="Back"><ArrowLeft size={22} strokeWidth={1.75} /></button>
+    {/if}
+    <button class="icon" class:active={route.name === "home"} onclick={() => nav.root({ name: "home" })} aria-label="Home">
+      <House size={22} strokeWidth={1.75} />
+    </button>
+    {#each [{ label: "Movies", view: movies }, { label: "Shows", view: shows }] as tab (tab.label)}
+      {#if tab.view}
+        {@const v = tab.view}
+        <button
+          class="tab"
+          class:active={route.name === "library" && route.library.id === v.id}
+          onclick={() => nav.root({ name: "library", library: v })}>{tab.label}</button>
+      {/if}
     {/each}
-    <button class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search"
-      >⌕ Search</button>
     <span class="spacer"></span>
-    <span class="dim user">{session.userName} @ {session.serverName}</span>
-    <button class:active={route.name === "settings"} onclick={() => nav.root({ name: "settings" })}>Settings</button>
-    <button onclick={logout}>Sign out</button>
+    <button class="icon" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
+      <SearchIcon size={22} strokeWidth={1.75} />
+    </button>
+    <UserMenu {session} onsettings={() => nav.root({ name: "settings" })} onlogout={logout} />
   </nav>
   <main>
     {#if route.name === "home"}
-      <Home onplay={play} onopen={open} />
+      <Home onplay={play} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "library"}
       <Library library={route.library} onactivate={open} />
     {:else if route.name === "item"}
-      <Detail id={route.id} onplay={play} onopen={open} />
+      <Detail id={route.id} onplay={play} onopen={open} onopentmdb={openTmdb} />
     {:else if route.name === "search"}
-      <Search onopen={open} />
+      <Search onopen={open} onopentmdb={openTmdb} />
+    {:else if route.name === "tmdb"}
+      {#key `${route.mediaType}-${route.tmdbId}`}
+        <TmdbDetail mediaType={route.mediaType} tmdbId={route.tmdbId} onopentmdb={openTmdb} />
+      {/key}
     {:else if route.name === "settings"}
       <Settings />
     {/if}
@@ -172,12 +195,23 @@
     gap: 6px;
     padding: 0 var(--pad-page);
     background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), transparent);
-    overflow-x: auto;
     white-space: nowrap;
   }
-  nav button { background: none; }
-  nav button:hover { background: var(--bg-raised); }
-  nav button.active { background: var(--bg-raised); }
+  nav :global(button) { background: none; }
+  nav :global(button:hover) { background: var(--bg-raised); }
+  .tab { font-weight: 600; color: var(--text-dim); padding: 8px 14px; }
+  .tab:hover, .tab.active { color: var(--text); }
+  .tab.active { background: none; box-shadow: inset 0 -2px 0 var(--text); border-radius: 0; }
+  nav :global(.icon) {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--text-dim);
+  }
+  nav :global(.icon:hover), nav :global(.icon.active) { color: var(--text); background: var(--bg-raised); }
   .spacer { flex: 1; }
   main { padding: 20px 0 40px; }
   .toast {
@@ -193,5 +227,4 @@
     padding: 10px 16px;
     box-shadow: 0 8px 24px #0008;
   }
-  :global(html.tv) .user { display: none; }
 </style>

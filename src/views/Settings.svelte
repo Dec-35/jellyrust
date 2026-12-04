@@ -6,12 +6,18 @@
   import { onMount } from "svelte";
   import { api, errorText } from "../lib/api";
   import { toast } from "../lib/toast.svelte";
-  import type { NowPlaying, SubtitleStyle } from "../lib/types";
+  import ArrSettings from "../components/ArrSettings.svelte";
+  import type { ArrSummary, NowPlaying, SubtitleStyle } from "../lib/types";
 
   let style = $state<SubtitleStyle | null>(null);
   let defaults: SubtitleStyle | null = null;
   let autoplay = $state(true);
   let trailers = $state(true);
+  let tmdbConfigured = $state(false);
+  let radarr = $state<ArrSummary | null>(null);
+  let sonarr = $state<ArrSummary | null>(null);
+  let tmdbKey = $state("");
+  let tmdbBusy = $state(false);
   let now = $state<NowPlaying | null>(null);
 
   const COLORS = [
@@ -34,6 +40,9 @@
         defaults = s.defaultSubtitleStyle;
         autoplay = s.autoplayNext;
         trailers = s.trailers;
+        tmdbConfigured = s.tmdbConfigured;
+        radarr = s.radarr;
+        sonarr = s.sonarr;
         now = s.nowPlaying;
       },
       (e) => toast.show(errorText(e)),
@@ -62,6 +71,20 @@
   function step(key: "scale" | "outline" | "position" | "backgroundOpacity", by: number, lo: number, hi: number) {
     if (!style) return;
     update({ [key]: clamp(round(style[key] + by, Math.abs(by)), lo, hi) });
+  }
+
+  async function saveTmdb(key: string) {
+    tmdbBusy = true;
+    try {
+      await api.setTmdbKey(key);
+      tmdbConfigured = !!key.trim();
+      tmdbKey = "";
+      toast.show(tmdbConfigured ? "TMDB key saved" : "TMDB key removed", 2500);
+    } catch (e) {
+      toast.show(errorText(e));
+    } finally {
+      tmdbBusy = false;
+    }
   }
 
   function setTrailers(v: boolean) {
@@ -123,6 +146,37 @@
       </div>
     </div>
   </section>
+
+  <section>
+    <h2>TMDB</h2>
+    <p class="dim small note">
+      Powers recommendations and lets search show movies and shows that aren't in your library. Use a free API key
+      or read access token from themoviedb.org → Settings → API. It's kept in your system keyring. This product uses
+      the TMDB API but is not endorsed or certified by TMDB.
+    </p>
+    <div class="row">
+      <span>API key</span>
+      {#if tmdbConfigured}
+        <span class="ok">Configured</span>
+        <button onclick={() => saveTmdb("")} disabled={tmdbBusy}>Remove</button>
+      {:else}
+        <input
+          class="key"
+          type="password"
+          placeholder="API key or read access token"
+          bind:value={tmdbKey}
+          autocomplete="off"
+          onkeydown={(e) => e.key === "Enter" && tmdbKey.trim() && saveTmdb(tmdbKey)}
+        />
+        <button class="primary" onclick={() => saveTmdb(tmdbKey)} disabled={tmdbBusy || !tmdbKey.trim()}>
+          {tmdbBusy ? "Checking…" : "Save"}
+        </button>
+      {/if}
+    </div>
+  </section>
+
+  {#if radarr}<ArrSettings service="radarr" summary={radarr} />{/if}
+  {#if sonarr}<ArrSettings service="sonarr" summary={sonarr} />{/if}
 
   {#if style}
     <section>
@@ -268,6 +322,8 @@
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 48px; }
   .row > span:first-child { width: 200px; color: var(--text-dim); }
   .choices { display: flex; gap: 6px; }
+  .key { width: 360px; max-width: 100%; }
+  .ok { color: #7fd99a; font-weight: 600; }
   .choices button.active { background: var(--accent-strong); }
   .stepper { display: flex; align-items: center; gap: 4px; }
   .stepper button { width: 40px; padding: 8px 0; }

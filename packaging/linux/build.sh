@@ -10,6 +10,8 @@ cd "$(dirname "$0")"
 
 STATE="${JELLYRUST_FLATPAK_STATE:-/var/tmp/jellyrust-flatpak}"
 mkdir -p "$STATE"
+# Persistent cargo/pnpm caches for the app module (see build-app.sh).
+mkdir -p /var/tmp/jellyrust-flatpak/cache
 
 flatpak run --user --filesystem="$STATE" org.flatpak.Builder \
   --user --install --force-clean --ccache \

@@ -34,6 +34,8 @@ pub struct Config {
     pub autoplay_next: Option<bool>,
     /// Play trailers in the background of detail pages (default on).
     pub trailers: Option<bool>,
+    pub radarr: crate::arr::ArrConfig,
+    pub sonarr: crate::arr::ArrConfig,
     /// Subtitle appearance per Jellyfin user id.
     pub subtitle_styles: HashMap<String, SubtitleStyle>,
     /// Subtitle delay in seconds per title (see `subtitles::delay_key`).

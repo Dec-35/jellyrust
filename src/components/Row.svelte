@@ -1,24 +1,33 @@
 <script lang="ts">
   import Card from "./Card.svelte";
+  import MissingCard from "./MissingCard.svelte";
   import type { Shape } from "../lib/img";
-  import type { BaseItem } from "../lib/types";
+  import type { BaseItem, TmdbItem } from "../lib/types";
 
-  let { title, items, shape = "poster", onactivate, onmenu }: {
+  let { title, items, shape = "poster", onactivate, onmenu, missing = [], onmissing }: {
     title: string;
     items: BaseItem[];
     shape?: Shape;
     onactivate: (item: BaseItem) => void;
     onmenu?: (item: BaseItem, x: number, y: number) => void;
+    /** TMDB titles not in the library, shown after `items` (posters only). */
+    missing?: TmdbItem[];
+    onmissing?: (item: TmdbItem) => void;
   } = $props();
 </script>
 
-{#if items.length}
+{#if items.length || (missing.length && onmissing)}
   <section>
     <h2>{title}</h2>
     <div class="scroller">
       {#each items as item (item.id)}
         <Card {item} {shape} {onactivate} {onmenu} />
       {/each}
+      {#if onmissing}
+        {#each missing as m (`${m.mediaType}-${m.tmdbId}`)}
+          <MissingCard item={m} onactivate={onmissing} />
+        {/each}
+      {/if}
     </div>
   </section>
 {/if}

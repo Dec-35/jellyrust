@@ -1980,6 +1980,7 @@ dependencies = [
 name = "jellyrust"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
  "keyring",
  "reqwest",
  "serde",

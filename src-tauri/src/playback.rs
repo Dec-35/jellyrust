@@ -568,6 +568,16 @@ async fn report<R: Runtime>(
     }
     log("stopped", client.report_stopped(&r).await);
 
+    // Watched (finished, reached the credits, or most of it): remember it in
+    // the app's history so recommendations keep it after the file is deleted.
+    let pos = r.position_ticks as f64 / TICKS_PER_SECOND;
+    let watched = outcome != Outcome::Stopped
+        || markers.credits.is_some_and(|c| pos >= c)
+        || runtime.is_some_and(|rt| rt > 0.0 && pos >= rt * 0.85);
+    if watched {
+        crate::discover::record_watched(&state, &client, &item).await;
+    }
+
     // No credits marker: show the card on the (idle) player once the file ends.
     if outcome == Outcome::Ended && !dismissed && markers.credits.is_none() {
         if next.is_some() {

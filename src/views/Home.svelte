@@ -1,16 +1,24 @@
 <script lang="ts">
   import Hero from "../components/Hero.svelte";
+  import MissingRow from "../components/MissingRow.svelte";
   import Row from "../components/Row.svelte";
   import { api, errorText } from "../lib/api";
   import { menu, type MenuAction } from "../lib/menu.svelte";
   import { toast } from "../lib/toast.svelte";
-  import type { BaseItem, Home } from "../lib/types";
+  import type { BaseItem, Home, RecRow, TmdbItem } from "../lib/types";
   import { data } from "../lib/ui.svelte";
 
-  let { onplay, onopen }: {
+  let { onplay, onopen, onopentmdb }: {
     onplay: (item: BaseItem) => void;
     onopen: (item: BaseItem) => void;
+    onopentmdb: (item: TmdbItem) => void;
   } = $props();
+
+  // TMDB recommendations (cached server-side for hours; empty without a key).
+  let recs = $state<RecRow[]>([]);
+  $effect(() => {
+    api.recommendations().then((r) => (recs = r), (e) => console.warn("recommendations:", e));
+  });
 
   let home = $state<Home | null>(null);
   let error = $state<string | null>(null);
@@ -76,6 +84,9 @@
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
   <Row title="Next Up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
   <Row title="Recently Added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  {#each recs as row (row.title)}
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
+  {/each}
 {/if}
 
 <style>

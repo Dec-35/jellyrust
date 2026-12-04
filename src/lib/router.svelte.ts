@@ -8,7 +8,8 @@ export type Route =
   | { name: "library"; library: BaseItem }
   | { name: "item"; id: string }
   | { name: "search" }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "tmdb"; mediaType: "movie" | "tv"; tmdbId: number };
 
 interface Entry {
   route: Route;
@@ -53,6 +54,11 @@ export const nav = {
   /** Top-level navigation (nav bar): reset history. */
   root(route: Route) {
     stack = [{ route, scrollY: 0, focusKey: null }];
+    arrive(null);
+  },
+  /** Swap the current page (e.g. a TMDB page for the library's own). */
+  replace(route: Route) {
+    stack[stack.length - 1] = { route, scrollY: 0, focusKey: null };
     arrive(null);
   },
   back() {

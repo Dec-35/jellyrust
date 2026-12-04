@@ -14,8 +14,7 @@ Jellyfin client built with Tauri 2 (Rust) + Svelte 5, with playback in a bundled
 ## Develop (host, fast UI iteration)
 
 ```sh
-pnpm install
-pnpm tauri dev          # needs mpv on PATH (or JELLYRUST_MPV=/path/to/mpv) for playback
+packaging/linux/dev.sh  # UI hot reload + incremental Rust; mpv/yt-dlp from the installed Flatpak
 cargo test --manifest-path src-tauri/Cargo.toml
 pnpm check
 ```
@@ -30,7 +29,7 @@ packaging/linux/build.sh --bundle   # also write jellyrust.flatpak
 flatpak run fr.akelio.JellyRust
 ```
 
-Needs `org.flatpak.Builder` from Flathub. The first build compiles ffmpeg, libplacebo and mpv, so it's slow. Later builds are cached in `/var/tmp/jellyrust-flatpak/` (outside `$HOME`, whose default ACLs break flatpak-builder; override with `JELLYRUST_FLATPAK_STATE`).
+Needs `org.flatpak.Builder` from Flathub. The first build compiles ffmpeg, libplacebo and mpv, so it's slow. After that only the app module rebuilds, and it keeps cargo/pnpm caches in `/var/tmp/jellyrust-flatpak/cache` and skips whole-program LTO, so only changed code recompiles (CI builds from scratch with full LTO). Later builds are cached in `/var/tmp/jellyrust-flatpak/` (outside `$HOME`, whose default ACLs break flatpak-builder; override with `JELLYRUST_FLATPAK_STATE`).
 
 To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.flatpak`.
 

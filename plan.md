@@ -6,19 +6,19 @@
 
 ## Status (2026-12-03)
 
-- **Phase 0 — done**, except running Streamystats/Seerr (server side). Flatpak with bundled mpv builds and runs; CI workflow added.
-- **Phase 1 — mostly done.** Home (hero + Next Up + Recently Added), library grids, detail/series pages, search, image cache, keyboard/gamepad focus, TV mode, context menus, background trailers on detail pages (YouTube links from Jellyfin, fetched with bundled yt-dlp + deno, cached, 15% volume). Left: Streamystats rows, a truly virtualized grid, gamepad testing in the sandbox.
+- **Phase 0 — done.** Flatpak with bundled mpv builds and runs; CI workflow added.
+- **Phase 1 — mostly done.** Home (hero + Next Up + Recently Added), library grids, detail/series pages, search, image cache, keyboard/gamepad focus, TV mode, context menus, background trailers on detail pages (YouTube links from Jellyfin, fetched with bundled yt-dlp + deno, cached, 15% volume). Left: a truly virtualized grid, gamepad testing in the sandbox.
 - **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
 - **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
-- **Phase 4 — not started.**
+- **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
 
 ## Stack and architecture
 
 - **Shell:** Tauri 2. It is not Electron: it uses the system webview (WebKitGTK on Linux, WebView2 on Windows) and ships no bundled Chromium or Node. Binaries are a few MB and use far less memory.
 - **Front end:** Svelte 5 + TypeScript + Vite, with no UI framework. Svelte compiles to plain DOM updates with no virtual DOM and a very small runtime, which makes it the lightest practical option for a UI this size. Use plain CSS with design tokens (custom properties) instead of Tailwind or a component library.
-- **Backend services:** Jellyfin (library, auth, watch state), Streamystats (recommendations, in Docker), Seerr (discovery and requests), and Radarr/Sonarr (interactive release search). All of them run server-side, so nothing is installed on the client.
+- **Backend services:** Jellyfin (library, auth, watch state), TMDB (free API: search, details, recommendations), and Radarr/Sonarr (adding titles, interactive release search, download status). Nothing extra runs server-side.
 - **Player:** an external mpv process controlled over JSON IPC (v1), with the mpv render API embedded in the window as the v2 goal.
-- **Rust modules:** `jellyfin` (API client), `recs` (Streamystats client), `requests` (Seerr and *arr clients), `player` (mpv control, behind a trait), `config` (settings and per-title state), `secrets` (keyring access), `platform` (OS-specific paths and binaries, split with `cfg`).
+- **Rust modules:** `jellyfin` (API client), `tmdb` (search, details, recommendations), `discover` (recommendations + Radarr/Sonarr commands), `arr` (Radarr/Sonarr client), `player` (mpv control, behind a trait), `config` (settings and per-title state), `secrets` (keyring access), `platform` (OS-specific paths and binaries, split with `cfg`).
 - **Rule:** the front end never talks to services directly. It calls Tauri commands, so API keys and tokens stay on the Rust side.
 
 **App ID:** `fr.akelio.JellyRust`
@@ -48,7 +48,7 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 - **mpv is bundled, never taken from the host.** The manifest builds mpv, libplacebo and their dependencies (ffmpeg comes from the runtime's codecs extension, or is built as a module if direct play needs more), plus the uosc or ModernZ script and a default `mpv.conf`. The `player` module finds mpv through `platform`: `/app/bin/mpv` in the Flatpak, and a configurable path or `PATH` elsewhere.
 - **Sandbox permissions (minimal):** `--socket=wayland`, `--socket=fallback-x11`, `--device=dri`, `--share=network`, `--socket=pulseaudio` (PipeWire-compatible), `--talk-name=org.freedesktop.secrets`. Don't grant any filesystem access unless a later feature needs it.
 - **mpv IPC socket:** `$XDG_RUNTIME_DIR/app/fr.akelio.JellyRust/mpv-<pid>.sock`, which is private to the sandbox and cleaned up on exit.
-- **Secrets:** the Jellyfin token and the *arr/Seerr API keys go in the system keyring (Secret Service through the `keyring` crate), never in plaintext config. Config lives in `$XDG_CONFIG_HOME`, which Flatpak redirects into `~/.var/app/...`.
+- **Secrets:** the Jellyfin token and the TMDB and Radarr/Sonarr API keys go in the system keyring (Secret Service through the `keyring` crate), never in plaintext config. Config lives in `$XDG_CONFIG_HOME`, which Flatpak redirects into `~/.var/app/...`.
 - **HDR:** mpv runs with `--vo=gpu-next --gpu-api=vulkan` on native Wayland and uses the color-management protocol. Target KDE Plasma 6, which is both the dev machine and Bazzite's KDE edition. The WebKit UI can't render HDR, which is another reason playback stays in a separate mpv window in v1.
 - **Gamepad/couch use:** Bazzite is often used on a TV or a Steam Deck, so the focus system and controller navigation from Phase 1 are first-class. Add a fullscreen "TV mode" launch flag that is usable from Steam Big Picture.
 - **Dev environment:** host tools (Rust, Node, pnpm) or a toolbox container for UI work, and `flatpak-builder` (installed as a Flatpak, at user scope) for real builds. Nothing on the host is required at runtime.
@@ -59,11 +59,10 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 - Scaffold Tauri 2 + Svelte 5 + TS, using the repo layout above.
 - Write the Flatpak manifest in `packaging/linux/` with mpv bundled, and get a "hello window" running with `flatpak run fr.akelio.JellyRust` that can launch the bundled `mpv --version`.
 - Write the Rust Jellyfin client: login, libraries, items, images, continue watching, next up. Test against `movies.m-legal.fr`, and store the token in the keyring.
-- Run Streamystats and Seerr in Docker next to your *arr stack. Check that Streamystats returns recommendations for your user.
 - Set up CI that builds the Flatpak bundle (`.flatpak`) on each push.
 
 **Phase 1: Browse UI (1–2 weekends)**
-- Home page with rows: Continue Watching, Next Up, Recently Added, and "Because you watched X" (from Streamystats).
+- Home page with rows: Continue Watching, Next Up, Recently Added, and "Because you watched X" (TMDB, Phase 4).
 - Hero banner, poster cards with hover or focus states, a detail page (cast, seasons, episodes, tracks), and search.
 - Image caching (on disk in `$XDG_CACHE_HOME`, served to the webview through a custom Tauri URI scheme) and virtualized lists. Do this early, because it's what makes the app feel fast.
 - Keyboard and gamepad navigation with a proper focus system, plus the TV mode.
@@ -80,11 +79,13 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 - Live-apply over IPC, and save per user. Save the delay per title.
 - Handle the limits: ASS override mode, and image subs (PGS) that can only be scaled and moved.
 
-**Phase 4: Request flow (1–2 weekends)**
-- Recommendations that aren't in your library appear as "Not available" cards.
-- Clicking one opens a detail page with two actions: **Request** (via Seerr) and **Find releases**.
-- "Find releases" calls Radarr or Sonarr's interactive search and lists results with quality, size, seeders, indexer and custom-format score. You pick one, and the app pushes that release to the download client. This is gated behind a setting.
-- Show status after that: requested, downloading, available.
+**Phase 4: Discover and download (1–2 weekends)**
+No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
+- Recommendations: seeds are the user's recently watched and favourite titles (their TMDB ids come from Jellyfin). TMDB's `/{movie|tv}/{id}/recommendations` for each seed are blended (shared and high-ranked first), minus what the library has. Home shows "Recommended for you" and "Because you watched X" rows, cached for a few hours.
+- Search also queries TMDB and shows titles the library doesn't have, greyed out with a "Missing" tag.
+- A TMDB detail page (backdrop, trailer, cast, more like this) is the only place to download. Split button: **Add to Radarr/Sonarr** (adds with the default quality profile and root folder, then searches automatically) and **Interactive search** (a popup listing the indexers' releases with quality, size, age, peers, custom-format score and rejections; pick one to send to the download client). Sonarr is addressed by TVDB id (from TMDB's external ids) and searches one season at a time.
+- Status on the button: in Radarr/Sonarr, downloading (progress from the queue), downloaded. Once Jellyfin has the title, its own page replaces the TMDB one.
+- Settings: TMDB key; Radarr/Sonarr URL + key (checked against `system/status`, kept in the keyring) and default profile/folder. The account popup shows library disk usage from Radarr/Sonarr.
 
 **POC done when:** the Flatpak installs and runs on stock Bazzite with no host changes, and you can browse, play 4K HDR, tune subtitles, and request a missing title from a recommendation without leaving the app.
 
@@ -96,7 +97,7 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 ## v2: Polish and integration
 
 - **Embedded mpv:** render inside your window using the mpv render API, with your own overlay controls (seek bar, skip intro, up-next card). Only attempt this once v1 is stable. HDR with a compositing UI is the hardest part, and on Linux it also depends on WebKitGTK and compositor support.
-- **Better recommendations:** blend Streamystats with your own signals (rewatches, abandonment, time of day), add explanation labels ("Because you watched…"), and allow thumbs up/down feedback.
+- **Better recommendations:** blend TMDB recommendations with your own signals (rewatches, abandonment, time of day) and allow thumbs up/down feedback.
 - **Subtitle extras:** Bazarr integration to fetch text subs when only PGS exists, and per-show subtitle profiles.
 - **Skip intro and credits:** use Jellyfin's chapter or segment data.
 - **Offline cache and fast startup:** store metadata locally (SQLite, under `$XDG_DATA_HOME`) so the home page renders instantly.
@@ -113,7 +114,7 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 | WebKitGTK is slower than Chromium for heavy UIs | Keep the DOM small (virtualized lists), avoid heavy CSS effects, and cache images on disk. |
 | Embedded mpv with an overlay UI is brittle | Delay it to v2. Keep the player behind a trait so you can swap implementations. |
 | Vibe-coded UI gets messy | Define design tokens and a small component set first. Keep the Rust API contract stable and typed, and write a few tests for the API clients. |
-| Streamystats recommendations are weak with little history | Fall back to genre or tag similarity and Seerr's TMDB recommendations. |
+| TMDB recommendations are generic ("people also liked") | Blend several seeds; later add own signals and thumbs up/down. |
 | Direct play fails for some codecs or containers | Rely on mpv for local playback and avoid server-side transcoding. |
 
 ## Suggested first week
@@ -121,4 +122,4 @@ Bazzite and other Fedora Atomic variants are immutable: you can't `dnf install` 
 1. Scaffold Tauri + Svelte, and get the Flatpak building and running with bundled mpv.
 2. Build the Jellyfin login (against `movies.m-legal.fr`, with the token in the keyring) and a library grid.
 3. Play one file in the bundled mpv with HDR on KDE Plasma 6. This de-risks the hardest part first.
-4. Add Streamystats rows to the home page.
+4. Add TMDB recommendation rows to the home page.
