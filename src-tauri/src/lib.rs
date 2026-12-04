@@ -9,6 +9,7 @@ mod player;
 mod secrets;
 mod state;
 mod subtitles;
+mod trailers;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
@@ -36,6 +37,7 @@ pub fn run() {
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let image_cache = app.path().app_cache_dir()?.join("images");
+            let trailer_cache = app.path().app_cache_dir()?.join("trailers");
             let http = reqwest::Client::builder()
                 .user_agent(concat!("JellyRust/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(10))
@@ -56,6 +58,7 @@ pub fn run() {
                 playing: AtomicUsize::new(0),
                 quit_when_idle: AtomicBool::new(false),
                     now_playing: Mutex::new(None),
+                    trailers: trailers::Trailers::new(trailer_cache),
             });
             Ok(())
         })
@@ -108,6 +111,8 @@ pub fn run() {
             commands::set_autoplay,
             commands::set_subtitle_style,
             commands::set_subtitle_delay,
+            commands::set_trailers,
+            commands::prepare_trailer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

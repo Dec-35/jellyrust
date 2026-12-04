@@ -32,6 +32,8 @@ cleanup:
 modules:
   # Bundled player: mpv + libplacebo + decode-only ffmpeg + uosc.
   - modules/mpv.yml
+  # yt-dlp + deno for detail-page trailers.
+  - modules/trailers.yml
 
   - name: jellyrust
     buildsystem: simple

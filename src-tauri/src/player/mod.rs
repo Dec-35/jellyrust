@@ -64,6 +64,8 @@ pub enum PlayerEvent {
     Exited,
     /// `script-message` from a key bound with `Player::bind_key`.
     Message(String),
+    /// Left click in the player window while a button is shown (OSD pixels).
+    Click(f64, f64),
     /// Chapters of the loaded file as (title, start seconds).
     Chapters(Vec<(Option<String>, f64)>),
     /// Subtitle delay in seconds (changed by us or by keys in the player).
@@ -94,6 +96,10 @@ pub trait Player {
     async fn set_property(&self, name: &str, value: Value) -> Result<()>;
     /// Seek to an absolute position in seconds.
     async fn seek(&self, seconds: f64) -> Result<()>;
+    /// Make a click on the button emit `PlayerEvent::Click` (`false` restores the default).
+    async fn bind_click(&self, on: bool) -> Result<()>;
+    /// Whether an OSD point is on the bottom-right button.
+    fn hits_button(&self, x: f64, y: f64) -> bool;
     /// Bind `key` in the player window to emit `PlayerEvent::Message(message)`.
     async fn bind_key(&self, key: &str, message: &str) -> Result<()>;
     /// Restore a key's default command.

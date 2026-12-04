@@ -257,11 +257,15 @@ impl JellyfinClient {
             ("enableImageTypes", "Primary,Backdrop,Thumb"),
             ("imageTypeLimit", "1"),
             ("limit", limit.as_str()),
+            // Movies and shows only (no music, books, photos): new episodes
+            // come back grouped under their series/season.
+            ("includeItemTypes", "Movie,Episode"),
         ];
         if let Some(p) = parent_id {
             q.push(("parentId", p));
         }
-        self.get("Items/Latest", &q).await
+        let items: Vec<BaseItem> = self.get("Items/Latest", &q).await?;
+        Ok(items.into_iter().filter(|i| matches!(i.item_type.as_str(), "Movie" | "Series" | "Season" | "Episode")).collect())
     }
 
     /// Fetch an image as WebP. Returns the encoded bytes.

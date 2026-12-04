@@ -38,6 +38,7 @@ export interface BaseItem {
   seriesName?: string | null;
   seriesPrimaryImageTag?: string | null;
   imageTags: Record<string, string>;
+  remoteTrailers?: { url: string; name?: string | null }[];
   backdropImageTags: string[];
   parentBackdropItemId?: string | null;
   parentBackdropImageTags: string[];
@@ -146,6 +147,7 @@ export interface NowPlaying {
 
 export interface Settings {
   autoplayNext: boolean;
+  trailers: boolean;
   subtitleStyle: SubtitleStyle;
   defaultSubtitleStyle: SubtitleStyle;
   nowPlaying: NowPlaying | null;

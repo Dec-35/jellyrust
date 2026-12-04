@@ -32,6 +32,8 @@ pub struct MpvPlayer {
     osd_size: Arc<StdMutex<(f64, f64)>>,
 }
 
+const CLICK_MESSAGE: &str = "jellyrust-click";
+
 fn overlay_id(kind: ButtonKind) -> i64 {
     match kind {
         ButtonKind::NextEpisode => 1,
@@ -77,7 +79,12 @@ impl MpvPlayer {
                 _ => None,
             },
             "client-message" => {
-                Some(PlayerEvent::Message(v.get("args")?.as_array()?.first()?.as_str()?.to_owned()))
+                let args = v.get("args")?.as_array()?;
+                let arg = |i: usize| args.get(i).and_then(Value::as_str);
+                if arg(0)? == CLICK_MESSAGE {
+                    return Some(PlayerEvent::Click(arg(1)?.parse().ok()?, arg(2)?.parse().ok()?));
+                }
+                Some(PlayerEvent::Message(arg(0)?.to_owned()))
             }
             _ => None,
         }
@@ -250,6 +257,19 @@ impl Player for MpvPlayer {
         self.send_if_running(json!(["keybind", key, format!("script-message {message}")])).await
     }
 
+    async fn bind_click(&self, on: bool) -> Result<()> {
+        // uosc only grabs the mouse over its own controls, which the button
+        // sits above. Positions are expanded by mpv when the click happens.
+        let cmd = if on { format!("script-message {CLICK_MESSAGE} ${{mouse-pos/x}} ${{mouse-pos/y}}") } else { "ignore".into() };
+        self.send_if_running(json!(["keybind", "MBTN_LEFT", cmd])).await
+    }
+
+    fn hits_button(&self, x: f64, y: f64) -> bool {
+        let (w, h) = *self.osd_size.lock().expect("osd lock");
+        let (bx, by, bw, bh) = button_rect(w, h);
+        (bx..=bx + bw).contains(&x) && (by..=by + bh).contains(&y)
+    }
+
     async fn rebind_key(&self, key: &str, command: &str) -> Result<()> {
         self.send_if_running(json!(["keybind", key, command])).await
     }
@@ -299,11 +319,18 @@ const BUTTON_TEXT: &str = "141414";
 
 /// Bottom-right Netflix-style button, laid out in OSD pixels (scaled from
 /// 1080p). `fill` (0..=1) sweeps a white fill left to right.
+/// Button position and size (x, y, w, h) in OSD pixels: bottom right,
+/// above uosc's timeline/controls.
+fn button_rect(osd_w: f64, osd_h: f64) -> (f64, f64, f64, f64) {
+    let s = (osd_h / 1080.0).max(0.5);
+    let (w, h, margin) = (300.0 * s, 64.0 * s, 48.0 * s);
+    (osd_w - margin - w, osd_h - 150.0 * s - h, w, h)
+}
+
 fn button_ass(osd_w: f64, osd_h: f64, kind: ButtonKind, fill: f64) -> String {
     let s = (osd_h / 1080.0).max(0.5);
-    let (w, h, margin, r) = (300.0 * s, 64.0 * s, 48.0 * s, 20.0 * s);
-    // Sit above uosc's timeline/controls.
-    let (x, y) = (osd_w - margin - w, osd_h - 150.0 * s - h);
+    let (x, y, w, h) = button_rect(osd_w, osd_h);
+    let r = 20.0 * s;
     let fill_w = w * fill.clamp(0.0, 1.0);
     let shape = |color: &str, extra: &str, path: String| {
         format!("{{\\an7\\pos({x:.0},{y:.0})\\bord0\\shad0\\1c&H{color}&{extra}\\p1}}{path}{{\\p0}}")
@@ -376,6 +403,10 @@ mod tests {
         assert_eq!(ev(codec, &mut last), Some(PlayerEvent::SubCodec(Some("hdmv_pgs_subtitle".into()))));
         let off = r#"{"event":"property-change","id":6,"name":"current-tracks/sub/codec"}"#;
         assert_eq!(ev(off, &mut last), Some(PlayerEvent::SubCodec(None)));
+        let click = r#"{"event":"client-message","args":["jellyrust-click","1700","850"]}"#;
+        assert_eq!(ev(click, &mut last), Some(PlayerEvent::Click(1700.0, 850.0)));
+        let (bx, by, bw, bh) = button_rect(1920.0, 1080.0);
+        assert!(bx + bw < 1920.0 && by + bh < 1080.0 - 100.0);
         let none = r#"{"event":"property-change","id":1,"name":"time-pos"}"#;
         let ass = button_ass(1920.0, 1080.0, ButtonKind::NextEpisode, 0.5);
         // shadow, background, fill, icon, label

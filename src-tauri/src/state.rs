@@ -8,6 +8,7 @@ use crate::config::Config;
 use crate::error::{AppError, Result};
 use crate::jellyfin::JellyfinClient;
 use crate::player::mpv::MpvPlayer;
+use crate::trailers::Trailers;
 
 pub struct AppState {
     pub http: reqwest::Client,
@@ -22,6 +23,7 @@ pub struct AppState {
     pub quit_when_idle: AtomicBool,
     /// What the player shows right now (for the subtitle panel).
     pub now_playing: Mutex<Option<NowPlaying>>,
+    pub trailers: Trailers,
 }
 
 #[derive(Debug, Clone, Serialize)]

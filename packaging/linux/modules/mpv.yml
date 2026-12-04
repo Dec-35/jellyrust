@@ -113,9 +113,13 @@ modules:
       - --disable-static
       - --enable-shared
       - --disable-programs
+      # CLI for yt-dlp to merge trailer video + audio (stream copy only).
+      - --enable-ffmpeg
+      - --enable-ffprobe
       - --disable-encoders
       - --enable-encoder=png,mjpeg
       - --disable-muxers
+      - --enable-muxer=webm,matroska,mp4,mov
       - --disable-devices
       - --enable-gnutls
       - --enable-libdav1d

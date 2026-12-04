@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Row from "../components/Row.svelte";
+  import Trailer from "../components/Trailer.svelte";
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
@@ -26,6 +27,7 @@
   let nextUp = $state<BaseItem | null>(null);
   let similar = $state<BaseItem[]>([]);
   let current = ""; // id being loaded; drops stale responses
+  let trailerShowing = $state(false);
 
   async function load(itemId: string, soft: boolean) {
     current = itemId;
@@ -121,7 +123,10 @@
   {@const backdrop = backdropImage(item, 1920)}
   {@const logo = logoImage(item, 600)}
   <section class="hero">
-    {#if backdrop}<img class="bg" src={backdrop} alt="" />{/if}
+    {#if backdrop}<img class="bg" class:faded={trailerShowing} src={backdrop} alt="" />{/if}
+    {#if item.remoteTrailers?.length && (item.type === "Movie" || item.type === "Series")}
+      {#key item.id}<Trailer itemId={item.id} bind:showing={trailerShowing} />{/key}
+    {/if}
     <div class="head">
       {#if item.type === "Episode" && item.seriesId}
         <button class="link" onclick={() => onopen({ ...item!, id: item!.seriesId!, type: "Series" })}>
@@ -252,7 +257,9 @@
     mask-image: linear-gradient(to bottom, #000 40%, transparent), linear-gradient(to right, #000 30%, transparent 85%);
     mask-composite: intersect;
     opacity: 0.7;
+    transition: opacity 0.8s ease;
   }
+  .bg.faded { opacity: 0; }
   .head { position: relative; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
   .head p { margin: 0; }
   .logo { max-width: min(460px, 70vw); max-height: 150px; object-fit: contain; object-position: left bottom; }

@@ -8,7 +8,7 @@ Jellyfin client built with Tauri 2 (Rust) + Svelte 5, with playback in a bundled
 |---|---|
 | `src/` | Svelte front end (talks only to Tauri commands) |
 | `src-tauri/src/` | Rust backend: `jellyfin`, `player`, `config`, `secrets`, `platform`, `images` |
-| `packaging/linux/` | Flatpak manifest (bundles mpv, libplacebo, ffmpeg, uosc) |
+| `packaging/linux/` | Flatpak manifest (bundles mpv, libplacebo, ffmpeg, uosc, yt-dlp + deno for trailers) |
 | `packaging/windows/` | Windows packaging (post-POC) |
 
 ## Develop (host, fast UI iteration)
@@ -38,5 +38,6 @@ To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.
 
 - Config: `~/.var/app/fr.akelio.JellyRust/config/fr.akelio.JellyRust/config.json`
 - Image cache: `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/images/`
+- Trailer cache (capped at 2 GB): `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/trailers/`
 - Jellyfin token: system keyring (Secret Service), never on disk in plain text
 - Your own mpv overrides: `~/.var/app/fr.akelio.JellyRust/config/mpv/`

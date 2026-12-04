@@ -11,6 +11,7 @@
   let style = $state<SubtitleStyle | null>(null);
   let defaults: SubtitleStyle | null = null;
   let autoplay = $state(true);
+  let trailers = $state(true);
   let now = $state<NowPlaying | null>(null);
 
   const COLORS = [
@@ -32,6 +33,7 @@
         style = s.subtitleStyle;
         defaults = s.defaultSubtitleStyle;
         autoplay = s.autoplayNext;
+        trailers = s.trailers;
         now = s.nowPlaying;
       },
       (e) => toast.show(errorText(e)),
@@ -60,6 +62,11 @@
   function step(key: "scale" | "outline" | "position" | "backgroundOpacity", by: number, lo: number, hi: number) {
     if (!style) return;
     update({ [key]: clamp(round(style[key] + by, Math.abs(by)), lo, hi) });
+  }
+
+  function setTrailers(v: boolean) {
+    trailers = v;
+    api.setTrailers(v).catch((e) => toast.show(errorText(e)));
   }
 
   function setAutoplay(v: boolean) {
@@ -106,6 +113,13 @@
       <div class="choices">
         <button class:active={autoplay} onclick={() => setAutoplay(true)} data-autofocus>On</button>
         <button class:active={!autoplay} onclick={() => setAutoplay(false)}>Off</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Trailers on detail pages</span>
+      <div class="choices">
+        <button class:active={trailers} onclick={() => setTrailers(true)}>On</button>
+        <button class:active={!trailers} onclick={() => setTrailers(false)}>Off</button>
       </div>
     </div>
   </section>

@@ -277,6 +277,7 @@ async fn show_countdown(state: &AppState, cd: &Countdown) {
 async fn begin_countdown(state: &AppState) -> Countdown {
     let _ = state.player.bind_key("ENTER", MSG_NOW).await;
     let _ = state.player.bind_key("ESC", MSG_DISMISS).await;
+    let _ = state.player.bind_click(true).await;
     let cd = Countdown { deadline: Instant::now() + Duration::from_secs_f64(AUTOPLAY_SECONDS) };
     show_countdown(state, &cd).await;
     cd
@@ -284,6 +285,7 @@ async fn begin_countdown(state: &AppState) -> Countdown {
 
 async fn end_countdown(state: &AppState) {
     let _ = state.player.show_button(ButtonKind::NextEpisode, None).await;
+    let _ = state.player.bind_click(false).await;
     // mpv defaults: Esc leaves fullscreen, Enter is unbound.
     let _ = state.player.rebind_key("ESC", "set fullscreen no").await;
     let _ = state.player.rebind_key("ENTER", "ignore").await;
@@ -291,6 +293,7 @@ async fn end_countdown(state: &AppState) {
 
 async fn hide_skip_intro(state: &AppState) {
     let _ = state.player.show_button(ButtonKind::SkipIntro, None).await;
+    let _ = state.player.bind_click(false).await;
     let _ = state.player.rebind_key("ENTER", "ignore").await;
 }
 
@@ -432,6 +435,7 @@ async fn report<R: Runtime>(
                             if inside && !intro_shown {
                                 intro_shown = true;
                                 let _ = state.player.bind_key("ENTER", MSG_SKIP_INTRO).await;
+                                let _ = state.player.bind_click(true).await;
                                 let _ = state.player.show_button(ButtonKind::SkipIntro, Some(0.0)).await;
                             } else if !inside && intro_shown {
                                 intro_shown = false;
@@ -478,6 +482,17 @@ async fn report<R: Runtime>(
                             now.image_subtitles = sub_codec.as_deref().is_some_and(subtitles::is_image_codec);
                             publish_now_playing(&app, Some(now.clone())).await;
                         }
+                    }
+                    PlayerEvent::Click(x, y) if countdown.is_some() && state.player.hits_button(x, y) => {
+                        outcome = Outcome::Next;
+                        break;
+                    }
+                    PlayerEvent::Click(x, y) if intro_shown && state.player.hits_button(x, y) => {
+                        if let Some((_, end)) = markers.intro {
+                            let _ = state.player.seek(end).await;
+                        }
+                        intro_shown = false;
+                        hide_skip_intro(&state).await;
                     }
                     PlayerEvent::Message(m) if intro_shown && m == MSG_SKIP_INTRO => {
                         if let Some((_, end)) = markers.intro {
@@ -597,6 +612,7 @@ async fn idle_countdown(state: &AppState, events: &mut Receiver<PlayerEvent>) ->
             }
             ev = events.recv() => match ev {
                 Ok(PlayerEvent::Message(m)) if m == MSG_NOW => break Outcome::Next,
+                Ok(PlayerEvent::Click(x, y)) if state.player.hits_button(x, y) => break Outcome::Next,
                 Ok(PlayerEvent::Message(m)) if m == MSG_DISMISS => break Outcome::Ended,
                 Ok(PlayerEvent::Exited) | Err(RecvError::Closed) => break Outcome::Stopped,
                 Ok(PlayerEvent::EndFile { reason }) if reason == "quit" => break Outcome::Stopped,

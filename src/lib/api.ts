@@ -39,6 +39,8 @@ export const api = {
   settings: () => invoke<Settings>("get_settings"),
   setAutoplay: (enabled: boolean) => invoke<void>("set_autoplay", { enabled }),
   setSubtitleStyle: (style: SubtitleStyle) => invoke<SubtitleStyle>("set_subtitle_style", { style }),
+  setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
+  prepareTrailer: (itemId: string) => invoke<string | null>("prepare_trailer", { itemId }),
   setSubtitleDelay: (seconds: number) => invoke<void>("set_subtitle_delay", { seconds }),
 };
 

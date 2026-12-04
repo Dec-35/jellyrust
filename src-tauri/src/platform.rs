@@ -31,6 +31,17 @@ pub fn mpv_binary() -> PathBuf {
     "mpv".into()
 }
 
+/// yt-dlp (trailers): `JELLYRUST_YTDLP` override, the Flatpak's copy, else PATH.
+pub fn ytdlp_binary() -> PathBuf {
+    if let Some(p) = std::env::var_os("JELLYRUST_YTDLP") {
+        return p.into();
+    }
+    if is_flatpak() {
+        return "/app/bin/yt-dlp".into();
+    }
+    "yt-dlp".into()
+}
+
 /// Private runtime directory for IPC sockets. Under Flatpak,
 /// `$XDG_RUNTIME_DIR/app/<id>` is the sandbox's own writable runtime dir.
 #[cfg(unix)]

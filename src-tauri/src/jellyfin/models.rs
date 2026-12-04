@@ -78,6 +78,8 @@ pub struct BaseItem {
     pub people: Vec<Person>,
     pub media_sources: Vec<MediaSource>,
     pub chapters: Vec<Chapter>,
+    /// Trailer links from metadata providers (usually YouTube).
+    pub remote_trailers: Vec<RemoteTrailer>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -152,4 +154,11 @@ pub struct MediaStream {
 pub struct ItemsPage {
     pub items: Vec<BaseItem>,
     pub total_record_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all(deserialize = "PascalCase", serialize = "camelCase"), default)]
+pub struct RemoteTrailer {
+    pub url: String,
+    pub name: Option<String>,
 }

@@ -32,6 +32,8 @@ pub struct Config {
     pub hidden_next_up: Vec<String>,
     /// Play the next episode when one finishes (default on).
     pub autoplay_next: Option<bool>,
+    /// Play trailers in the background of detail pages (default on).
+    pub trailers: Option<bool>,
     /// Subtitle appearance per Jellyfin user id.
     pub subtitle_styles: HashMap<String, SubtitleStyle>,
     /// Subtitle delay in seconds per title (see `subtitles::delay_key`).
@@ -54,6 +56,10 @@ impl Config {
 
     pub fn subtitle_delay(&self, key: &str) -> f64 {
         self.subtitle_delays.get(key).copied().unwrap_or(0.0)
+    }
+
+    pub fn trailers(&self) -> bool {
+        self.trailers.unwrap_or(true)
     }
 
     pub fn path(dir: &Path) -> PathBuf {

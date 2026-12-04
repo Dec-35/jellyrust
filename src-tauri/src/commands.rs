@@ -53,6 +53,7 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     autoplay_next: bool,
+    trailers: bool,
     subtitle_style: SubtitleStyle,
     default_subtitle_style: SubtitleStyle,
     now_playing: Option<NowPlaying>,
@@ -60,12 +61,13 @@ pub struct Settings {
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
-    let (autoplay_next, subtitle_style) = {
+    let (autoplay_next, trailers, subtitle_style) = {
         let cfg = state.config.lock().await;
-        (cfg.autoplay_next(), cfg.subtitle_style())
+        (cfg.autoplay_next(), cfg.trailers(), cfg.subtitle_style())
     };
     Ok(Settings {
         autoplay_next,
+        trailers,
         subtitle_style,
         default_subtitle_style: SubtitleStyle::default(),
         now_playing: state.now_playing.lock().await.clone(),
@@ -77,6 +79,26 @@ pub async fn set_autoplay(state: State<'_, AppState>, enabled: bool) -> Result<(
     let mut cfg = state.config.lock().await;
     cfg.autoplay_next = Some(enabled);
     cfg.save(&state.config_dir)
+}
+
+#[tauri::command]
+pub async fn set_trailers(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    let mut cfg = state.config.lock().await;
+    cfg.trailers = Some(enabled);
+    cfg.save(&state.config_dir)
+}
+
+/// Local path of the item's trailer, downloaded in the background on first
+/// request (`None`: trailers off, or none available).
+#[tauri::command]
+pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Result<Option<String>> {
+    if !state.config.lock().await.trailers() {
+        return Ok(None);
+    }
+    let item = state.client().await?.item(&item_id).await?;
+    let urls: Vec<String> = item.remote_trailers.into_iter().map(|t| t.url).collect();
+    let path = state.trailers.get(&item.id, &urls).await?;
+    Ok(path.map(|p| p.display().to_string()))
 }
 
 /// Save the signed-in user's subtitle style and apply it to the player live.
