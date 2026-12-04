@@ -198,6 +198,55 @@ export interface TmdbDetails {
 
 export type ArrService = "radarr" | "sonarr";
 
+/** One download in Radarr/Sonarr's queue (season packs grouped). */
+export interface QueueItem {
+  ids: number[];
+  service: ArrService;
+  mediaType: "movie" | "tv";
+  tmdbId?: number | null;
+  title: string;
+  detail?: string | null;
+  release: string;
+  poster?: string | null;
+  progress: number;
+  size: number;
+  state: "downloading" | "queued" | "paused" | "importing" | "warning" | "failed";
+  message?: string | null;
+  timeLeft?: string | null;
+  quality?: string | null;
+  client?: string | null;
+}
+
+/** A title requested from the app. */
+export interface RequestView {
+  mediaType: "movie" | "tv";
+  tmdbId: number;
+  arrId: number;
+  title: string;
+  poster?: string | null;
+  year?: number | null;
+  requestedAt: number;
+  arrivedAt?: number | null;
+  itemId?: string | null;
+  state: "searching" | "downloading" | "arrived";
+}
+
+export interface Downloads {
+  queue: QueueItem[];
+  requests: RequestView[];
+  errors: string[];
+  configured: boolean;
+}
+
+/** Sent with add/grab so the title shows on the Downloads page. */
+export interface RequestArg {
+  tmdbId: number;
+  arrId: number;
+  title: string;
+  poster?: string | null;
+  year?: number | null;
+}
+
 /** A subtitle language as Bazarr reports it (`code`: ISO 639-1). */
 export interface SubLang {
   name: string;

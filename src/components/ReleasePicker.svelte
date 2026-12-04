@@ -58,7 +58,13 @@
   async function grab(r: Release) {
     grabbing = r.guid;
     try {
-      await api.arrGrab(details.mediaType, r.guid, r.indexerId);
+      await api.arrGrab(details.mediaType, r.guid, r.indexerId, {
+        tmdbId: details.tmdbId,
+        arrId,
+        title: details.title,
+        poster: details.poster,
+        year: details.year,
+      });
       grabbed = new Set(grabbed).add(r.guid);
       toast.show(`Sent to the download client: ${r.title}`, 3500);
       ongrabbed();

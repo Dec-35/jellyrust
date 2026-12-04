@@ -11,6 +11,7 @@
   --success: #7fd99a;
   --success-bg: #7fd99a22;
   --warning: #f5c84c;
+  --warning-bg: #f5c84c22;
   --danger: #ff6b6b;
   --danger-bg: #ff6b6b22;
   --focus: #ffffff;
@@ -213,6 +214,11 @@ option { background: var(--bg-raised); }
   background: var(--bg-hover);
 }
 .chip.ok { background: var(--success-bg); color: var(--success); }
+.chip.warn { background: var(--warning-bg); color: var(--warning); }
+.chip.err { background: var(--danger-bg); color: var(--danger); }
+/* Progress bar. */
+.meter { height: 6px; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
+.meter > div { height: 100%; background: var(--accent); border-radius: var(--radius-pill); transition: width var(--t-med); }
 button.chip:hover { background: var(--accent-strong); }
 .tag {
   display: inline-block;
@@ -239,6 +245,14 @@ button.chip:hover { background: var(--accent-strong); }
 [role="dialog"], [role="menu"] { --field-bg: var(--bg); }
 
 .spin { animation: spin 1s linear infinite; }
+/* Loading placeholder in the final size of what's coming. */
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--bg-raised) 0%, var(--bg-hover) 50%, var(--bg-raised) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0ms !important; }

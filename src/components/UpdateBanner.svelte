@@ -71,6 +71,4 @@
   }
   .close { margin: -8px -8px 0 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .meter { height: 6px; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
-  .meter div { height: 100%; background: var(--accent); transition: width 0.2s; }
 </style>

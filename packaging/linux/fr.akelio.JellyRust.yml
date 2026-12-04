@@ -18,6 +18,8 @@ finish-args:
   - --device=input
   # Jellyfin token and service API keys live in the user's keyring.
   - --talk-name=org.freedesktop.secrets
+  # "Your request arrived" desktop notifications.
+  - --talk-name=org.freedesktop.Notifications
   # mpv parses numbers with the C locale.
   - --env=LC_NUMERIC=C
 

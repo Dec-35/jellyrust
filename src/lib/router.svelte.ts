@@ -9,6 +9,7 @@ export type Route =
   | { name: "item"; id: string }
   | { name: "search" }
   | { name: "settings" }
+  | { name: "downloads" }
   | { name: "tmdb"; mediaType: "movie" | "tv"; tmdbId: number };
 
 interface Entry {

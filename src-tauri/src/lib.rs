@@ -2,12 +2,14 @@ mod arr;
 mod bazarr;
 mod commands;
 mod discover;
+mod downloads;
 mod config;
 mod error;
 mod history;
 mod images;
 mod jellyfin;
 mod playback;
+mod requests;
 mod platform;
 mod player;
 mod secrets;
@@ -31,6 +33,7 @@ use crate::state::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         // A second launch focuses the existing (possibly hidden) window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             app.state::<AppState>().quit_when_idle.store(false, SeqCst);
@@ -69,9 +72,12 @@ pub fn run() {
                     owned_tmdb: Mutex::new(None),
                     recommendations: Mutex::new(None),
                     history_lock: Mutex::new(()),
+                    requests_lock: Mutex::new(()),
+                    posters: Default::default(),
                     trending: Mutex::new(Default::default()),
             });
             discover::spawn_history_sync(app.handle().clone());
+            downloads::spawn_arrival_watch(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
@@ -141,6 +147,10 @@ pub fn run() {
             discover::disk_usage,
             discover::library_recommendations,
             discover::get_trending,
+            downloads::get_downloads,
+            downloads::remove_download,
+            downloads::search_request,
+            downloads::forget_request,
             bazarr::bazarr_connect,
             bazarr::bazarr_disconnect,
             bazarr::subtitles_overview,

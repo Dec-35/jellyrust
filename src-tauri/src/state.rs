@@ -33,6 +33,11 @@ pub struct AppState {
     pub trending: Mutex<std::collections::HashMap<String, (std::time::Instant, Vec<crate::tmdb::TmdbItem>)>>,
     /// Serialises watch-history file updates.
     pub history_lock: Mutex<()>,
+    /// Serialises request-file updates.
+    pub requests_lock: Mutex<()>,
+    /// TMDB poster files by "movie:id"/"tv:id" (queue items Radarr/Sonarr
+    /// don't give one for).
+    pub posters: Mutex<std::collections::HashMap<String, Option<String>>>,
     pub recommendations: Mutex<Option<(String, std::time::Instant, Vec<crate::discover::RecRow>)>>,
 }
 

@@ -151,8 +151,6 @@
   .disk { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); }
   .disk-head { display: flex; align-items: center; gap: 8px; }
   .disk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meter { height: 6px; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
-  .meter div { height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
   .meter.full div { background: var(--danger); }
   .tiny { font-size: var(--fs-xs); }
   .sep { height: 1px; background: var(--bg-hover); margin: 4px 0; }

@@ -441,9 +441,17 @@ pub async fn arr_state(state: State<'_, AppState>, media_type: String, id: i64) 
 
 /// Add with the default profile/folder and start an automatic search.
 #[tauri::command]
-pub async fn arr_add(state: State<'_, AppState>, media_type: String, id: i64) -> Result<ArrState> {
+pub async fn arr_add(
+    state: State<'_, AppState>,
+    media_type: String,
+    id: i64,
+    request: Option<crate::downloads::RequestArg>,
+) -> Result<ArrState> {
     let (client, cfg) = arr(&state, Service::for_media(&media_type)?).await?;
     client.add(id, &cfg, true).await?;
+    if let Some(r) = request {
+        crate::downloads::record(&state, &media_type, r).await;
+    }
     client.state(id).await
 }
 
@@ -462,6 +470,16 @@ pub async fn arr_releases(
 }
 
 #[tauri::command]
-pub async fn arr_grab(state: State<'_, AppState>, media_type: String, guid: String, indexer_id: i64) -> Result<()> {
-    arr(&state, Service::for_media(&media_type)?).await?.0.grab(&guid, indexer_id).await
+pub async fn arr_grab(
+    state: State<'_, AppState>,
+    media_type: String,
+    guid: String,
+    indexer_id: i64,
+    request: Option<crate::downloads::RequestArg>,
+) -> Result<()> {
+    arr(&state, Service::for_media(&media_type)?).await?.0.grab(&guid, indexer_id).await?;
+    if let Some(r) = request {
+        crate::downloads::record(&state, &media_type, r).await;
+    }
+    Ok(())
 }

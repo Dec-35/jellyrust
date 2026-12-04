@@ -29,6 +29,8 @@
   --success: #7fd99a;                   /* NEW (was hardcoded 8x) */
   --success-bg: #7fd99a22;              /* NEW */
   --warning: #f5c84c;                   /* NEW (was hardcoded 2x) */
+  --warning-bg: #f5c84c22;
+  --danger-bg: #ff6b6b22;
   --danger: #ff6b6b;
   --focus: #ffffff;
 
@@ -186,6 +188,8 @@ table.tok th { color: var(--text-dim); font-weight: 600; }
 /* Chips, tags, badges */
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 0; border-radius: var(--radius-pill); font-size: var(--fs-sm); background: var(--bg-hover); }
 .chip.ok { background: var(--success-bg); color: var(--success); }
+.chip.warn { background: var(--warning-bg); color: var(--warning); }
+.chip.err { background: var(--danger-bg); color: var(--danger); }
 button.chip:hover { background: var(--accent-strong); }
 .tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--scrim); border: 1px solid #ffffff30; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .02em; }
 .badge { display: inline-block; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--bg-hover); font-size: var(--fs-xs); }
@@ -598,14 +602,16 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <span class="cap">kinds</span>
     <span class="chip ok"><svg class="i s14"><use href="#check"/></svg> English</span>
     <button class="chip">Find French</button>
-    <span class="chip">Queued · 42%</span>
+    <span class="chip">Downloading · 42%</span>
+    <span class="chip warn">Searching</span>
+    <span class="chip err">Failed</span>
     <span class="tag">Missing</span>
     <span class="badge">SDH</span><span class="badge">forced</span>
     <span class="status-ok">Connected</span>
     <span class="status-warn">Downloading</span>
   </div>
   <ul class="rules">
-    <li><b>Chip</b> (fs-sm, pill, 6×12): a state you can often act on. Success chips are tinted; actionable chips fill with the accent on hover.</li>
+    <li><b>Chip</b> (fs-sm, pill, 6×12): a state, often one you can act on. Neutral for in-progress, <code>.ok</code> done, <code>.warn</code> waiting or needs attention, <code>.err</code> failed. Actionable chips fill with the accent on hover.</li>
     <li><b>Tag</b> (fs-xs, scrim + hairline): a label over artwork ("Missing", "4K", "HDR").</li>
     <li><b>Badge</b> (fs-xs, <code>--bg-hover</code>): a qualifier after text in lists and tables.</li>
     <li><b>Status text</b>: one word in the status color, 600 weight, next to a label (Settings "Server: Connected").</li>

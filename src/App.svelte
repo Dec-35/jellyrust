@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { api, errorText } from "./lib/api";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import DownloadIcon from "@lucide/svelte/icons/download";
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
@@ -17,6 +18,7 @@
   import type { BaseItem, PlayOptions, SessionInfo, TmdbItem } from "./lib/types";
   import { data, ui } from "./lib/ui.svelte";
   import Detail from "./views/Detail.svelte";
+  import Downloads from "./views/Downloads.svelte";
   import Home from "./views/Home.svelte";
   import Library from "./views/Library.svelte";
   import Login from "./views/Login.svelte";
@@ -51,6 +53,11 @@
     const unlisten = [
       listen("playback-stopped", () => data.invalidate()),
       listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
+      listen<{ title: string; itemId?: string | null }>("request-arrived", (e) => {
+        toast.show(`“${e.payload.title}” is in your library`, 5000);
+        data.invalidate();
+        void refreshDownloads();
+      }),
     ];
     return () => {
       clearTimeout(updateTimer);
@@ -61,6 +68,33 @@
   $effect(() => {
     if (!session) return;
     api.views().then((v) => (views = v), (e) => toast.show(errorText(e)));
+  });
+
+  // Header Downloads button: shown once Radarr/Sonarr is set up, with the
+  // number of downloads in progress.
+  let downloadsOn = $state(false);
+  let activeDownloads = $state(0);
+  async function refreshDownloads() {
+    try {
+      const d = await api.downloads();
+      downloadsOn = d.configured;
+      activeDownloads = d.queue.length;
+    } catch {
+      // keep the last value; the page itself shows errors
+    }
+  }
+  $effect(() => {
+    if (!session) return;
+    void refreshDownloads();
+    const t = setInterval(() => document.visibilityState === "visible" && refreshDownloads(), 30_000);
+    return () => clearInterval(t);
+  });
+  // Settings may have just connected Radarr/Sonarr: look again on the way out.
+  let lastRoute = "";
+  $effect(() => {
+    const name = nav.route.name;
+    if (lastRoute === "settings" && name !== "settings") void refreshDownloads();
+    lastRoute = name;
   });
 
   async function logout() {
@@ -165,6 +199,18 @@
     <button class="icon-btn" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
       <SearchIcon size={20} />
     </button>
+    {#if downloadsOn}
+      <button
+        class="icon-btn badge-host"
+        class:active={route.name === "downloads"}
+        onclick={() => nav.root({ name: "downloads" })}
+        aria-label={activeDownloads ? `Downloads (${activeDownloads} in progress)` : "Downloads"}
+        title="Downloads"
+      >
+        <DownloadIcon size={20} />
+        {#if activeDownloads}<span class="count">{activeDownloads > 9 ? "9+" : activeDownloads}</span>{/if}
+      </button>
+    {/if}
     <UserMenu {session} onsettings={() => nav.root({ name: "settings" })} onlogout={logout} />
   </nav>
   <main>
@@ -182,6 +228,8 @@
       {/key}
     {:else if route.name === "settings"}
       <Settings />
+    {:else if route.name === "downloads"}
+      <Downloads onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {/if}
   </main>
 {/if}
@@ -213,6 +261,22 @@
   .tab.active { background: none; box-shadow: inset 0 -2px 0 var(--text); border-radius: 0; }
   nav :global(.icon-btn.active) { color: var(--text); background: var(--bg-raised); }
   .spacer { flex: 1; }
+  .badge-host { position: relative; }
+  .count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-strong);
+    color: #fff;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
   main { padding: 20px 0 40px; }
   .toast {
     position: fixed;

@@ -11,7 +11,7 @@
 - **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
 - **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
 - **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
-- **v2 — in progress (branch `v2`).** Bazarr subtitles: built, to test.
+- **v2 — in progress (branch `v2`).** Built, to test: Bazarr subtitles; design system (`docs/design-system.html`) applied app-wide; Downloads page + arrival notifications.
 
 ## Stack and architecture
 
@@ -102,7 +102,8 @@ No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
 - **Subtitle extras (Bazarr: built).** Settings → Bazarr (URL + key). Movie and episode pages get a Subtitles dialog: present and missing languages from Bazarr's profile, one-click automatic search per missing language, and a provider search to pick a file. Jellyfin rescans the item afterwards (admin accounts; otherwise at the next library scan). Ids are mapped through Radarr/Sonarr. Left: per-show subtitle profiles.
 - **Skip intro and credits:** use Jellyfin's chapter or segment data.
 - **Offline cache and fast startup:** store metadata locally (SQLite, under `$XDG_DATA_HOME`) so the home page renders instantly.
-- **Quality of life:** multiple profiles, a "new episodes" notification (through the notification portal), and a download-queue view from the *arr APIs.
+- **Downloads (built).** Header button with the number in progress. The page lists Radarr + Sonarr's queues (season packs grouped; progress, time left, import warnings; remove, or remove-and-find-another), titles requested from the app that are still searching (search again), and those that arrived in the last two weeks. Requests are kept per user; a watcher checks the library every 90 s and sends a desktop notification when one arrives.
+- **Quality of life:** multiple profiles, a "new episodes" notification.
 - **Distribution:** publish to a personal Flatpak repo, or to Flathub, so updates come from `flatpak update` (which also handles auto-update on Bazzite). Windows gets the Tauri updater.
 
 ## Risks and how to handle them

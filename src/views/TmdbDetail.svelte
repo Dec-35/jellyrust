@@ -17,7 +17,7 @@
   import { tmdbPoster } from "../lib/img";
   import { nav } from "../lib/router.svelte";
   import { toast } from "../lib/toast.svelte";
-  import type { ArrState, TmdbDetails, TmdbItem } from "../lib/types";
+  import type { ArrState, RequestArg, TmdbDetails, TmdbItem } from "../lib/types";
 
   let { mediaType, tmdbId, onopentmdb }: {
     mediaType: "movie" | "tv";
@@ -64,11 +64,17 @@
     if (arr?.downloads.length) poll = setInterval(refreshState, 5000);
   }
 
+  /** What the Downloads page needs to list this request. */
+  function request(): RequestArg | undefined {
+    if (!details || arrId == null) return undefined;
+    return { tmdbId: details.tmdbId, arrId, title: details.title, poster: details.poster, year: details.year };
+  }
+
   async function add() {
     if (arrId == null) return;
     busy = true;
     try {
-      arr = await api.arrAdd(mediaType, arrId);
+      arr = await api.arrAdd(mediaType, arrId, request());
       toast.show(`Added to ${service}: searching for “${details?.title}”`, 3000);
       setTimeout(refreshState, 4000);
     } catch (e) {

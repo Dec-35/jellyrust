@@ -21,6 +21,8 @@ import type {
   UpdateInfo,
   SubtitleOverview,
   FoundSubtitle,
+  Downloads,
+  RequestArg,
 } from "./types";
 
 export const api = {
@@ -64,7 +66,8 @@ export const api = {
   arrDisconnect: (service: ArrService) => invoke<void>("arr_disconnect", { service }),
   /** `id`: TMDB id for movies, TVDB id for shows. */
   arrState: (mediaType: string, id: number) => invoke<ArrState>("arr_state", { mediaType, id }),
-  arrAdd: (mediaType: string, id: number) => invoke<ArrState>("arr_add", { mediaType, id }),
+  arrAdd: (mediaType: string, id: number, request?: RequestArg) =>
+    invoke<ArrState>("arr_add", { mediaType, id, request: request ?? null }),
   arrReleases: (mediaType: string, id: number, season?: number) =>
     invoke<Release[]>("arr_releases", { mediaType, id, season: season ?? null }),
   libraryRecommendations: (itemId: string) => invoke<TmdbItem[]>("library_recommendations", { itemId }),
@@ -72,8 +75,13 @@ export const api = {
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   installUpdate: (version: string) => invoke<string>("install_update", { info: { version } }),
   diskUsage: () => invoke<Disk[]>("disk_usage"),
-  arrGrab: (mediaType: string, guid: string, indexerId: number) =>
-    invoke<void>("arr_grab", { mediaType, guid, indexerId }),
+  arrGrab: (mediaType: string, guid: string, indexerId: number, request?: RequestArg) =>
+    invoke<void>("arr_grab", { mediaType, guid, indexerId, request: request ?? null }),
+  downloads: () => invoke<Downloads>("get_downloads"),
+  removeDownload: (service: ArrService, ids: number[], blocklist: boolean) =>
+    invoke<void>("remove_download", { service, ids, blocklist }),
+  searchRequest: (mediaType: string, arrId: number) => invoke<void>("search_request", { mediaType, arrId }),
+  forgetRequest: (mediaType: string, tmdbId: number) => invoke<void>("forget_request", { mediaType, tmdbId }),
   setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
   prepareTrailer: (itemId: string) => invoke<string | null>("prepare_trailer", { itemId }),
   setSubtitleDelay: (seconds: number) => invoke<void>("set_subtitle_delay", { seconds }),

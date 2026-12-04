@@ -1,0 +1,220 @@
+//! The Downloads page: Radarr and Sonarr's queues together, plus the titles
+//! requested from this app (searching / downloading / arrived). A watcher
+//! notices when a request lands in Jellyfin and notifies the user.
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, State};
+
+use crate::arr::{QueueItem, Service};
+use crate::error::Result;
+use crate::history;
+use crate::requests::{Request, Requests};
+use crate::state::AppState;
+
+/// How often the watcher checks the library for requested titles.
+const WATCH_EVERY: Duration = Duration::from_secs(90);
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestArg {
+    pub tmdb_id: u64,
+    /// TMDB id for movies, TVDB id for shows.
+    pub arr_id: i64,
+    pub title: String,
+    pub poster: Option<String>,
+    pub year: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestView {
+    #[serde(flatten)]
+    pub request: Request,
+    /// searching, downloading, arrived
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Downloads {
+    pub queue: Vec<QueueItem>,
+    pub requests: Vec<RequestView>,
+    /// Per-service failures ("Sonarr: …"); the rest still shows.
+    pub errors: Vec<String>,
+    /// At least one of Radarr/Sonarr is set up.
+    pub configured: bool,
+}
+
+async fn user_id(state: &AppState) -> Option<String> {
+    state.config.lock().await.session.as_ref().map(|s| s.user_id.clone())
+}
+
+/// Remember a title requested from the app (after add or grab).
+pub async fn record(state: &AppState, media_type: &str, arg: RequestArg) {
+    let Some(user) = user_id(state).await else { return };
+    let _lock = state.requests_lock.lock().await;
+    let mut reqs = Requests::load(&state.config_dir, &user);
+    reqs.add(Request {
+        media_type: media_type.to_owned(),
+        tmdb_id: arg.tmdb_id,
+        arr_id: arg.arr_id,
+        title: arg.title,
+        poster: arg.poster,
+        year: arg.year,
+        requested_at: history::now(),
+        arrived_at: None,
+        item_id: None,
+    });
+    if let Err(e) = reqs.save(&state.config_dir, &user) {
+        eprintln!("[requests] {e}");
+    }
+}
+
+/// Fill in missing posters from requests or TMDB (cached for the session).
+async fn fill_posters(state: &AppState, queue: &mut [QueueItem], requests: &[Request]) {
+    let tmdb = crate::discover::tmdb_client(state).await;
+    for item in queue.iter_mut().filter(|i| i.poster.is_none()) {
+        let Some(id) = item.tmdb_id else { continue };
+        let key = history::key(&item.media_type, id);
+        if let Some(r) = requests.iter().find(|r| r.key() == key && r.poster.is_some()) {
+            item.poster = r.poster.clone();
+            continue;
+        }
+        if let Some(p) = state.posters.lock().await.get(&key) {
+            item.poster = p.clone();
+            continue;
+        }
+        let Some(tmdb) = &tmdb else { continue };
+        let poster = tmdb.details(&item.media_type, id).await.ok().and_then(|d| d.poster);
+        state.posters.lock().await.insert(key, poster.clone());
+        item.poster = poster;
+    }
+}
+
+#[tauri::command]
+pub async fn get_downloads(state: State<'_, AppState>) -> Result<Downloads> {
+    let (mut queue, mut errors, mut configured) = (Vec::new(), Vec::new(), false);
+    for service in [Service::Radarr, Service::Sonarr] {
+        let Ok(client) = crate::discover::arr_client(&state, service).await else { continue };
+        configured = true;
+        match client.queue().await {
+            Ok(q) => queue.extend(q),
+            Err(e) => errors.push(e.to_string()),
+        }
+    }
+    let requests = match user_id(&state).await {
+        Some(user) => {
+            let _lock = state.requests_lock.lock().await;
+            let mut reqs = Requests::load(&state.config_dir, &user);
+            let v = reqs.visible(history::now());
+            let _ = reqs.save(&state.config_dir, &user);
+            v
+        }
+        None => vec![],
+    };
+    fill_posters(&state, &mut queue, &requests).await;
+    let downloading = |r: &Request| {
+        queue.iter().any(|q| q.media_type == r.media_type && q.tmdb_id == Some(r.tmdb_id))
+    };
+    let requests = requests
+        .into_iter()
+        .map(|r| {
+            let state = if r.arrived_at.is_some() {
+                "arrived"
+            } else if downloading(&r) {
+                "downloading"
+            } else {
+                "searching"
+            };
+            RequestView { state: state.into(), request: r }
+        })
+        .collect();
+    Ok(Downloads { queue, requests, errors, configured })
+}
+
+#[tauri::command]
+pub async fn remove_download(state: State<'_, AppState>, service: Service, ids: Vec<i64>, blocklist: bool) -> Result<()> {
+    crate::discover::arr_client(&state, service).await?.remove(&ids, blocklist).await
+}
+
+/// Search again for a request that hasn't found anything yet.
+#[tauri::command]
+pub async fn search_request(state: State<'_, AppState>, media_type: String, arr_id: i64) -> Result<()> {
+    crate::discover::arr_client(&state, Service::for_media(&media_type)?).await?.search(arr_id).await
+}
+
+/// Drop a request from the list (Radarr/Sonarr keep the title).
+#[tauri::command]
+pub async fn forget_request(state: State<'_, AppState>, media_type: String, tmdb_id: u64) -> Result<()> {
+    let Some(user) = user_id(&state).await else { return Ok(()) };
+    let _lock = state.requests_lock.lock().await;
+    let mut reqs = Requests::load(&state.config_dir, &user);
+    if reqs.remove(&history::key(&media_type, tmdb_id)) {
+        reqs.save(&state.config_dir, &user)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Arrived {
+    title: String,
+    item_id: Option<String>,
+}
+
+/// One pass: mark requests found in the library, notify about them.
+async fn check_arrivals<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &AppState) -> Result<()> {
+    let Some(user) = user_id(state).await else { return Ok(()) };
+    if Requests::load(&state.config_dir, &user).pending().next().is_none() {
+        return Ok(());
+    }
+    let client = state.client().await?;
+    let owned = client.owned_tmdb_ids().await?;
+    let arrived = {
+        let _lock = state.requests_lock.lock().await;
+        let mut reqs = Requests::load(&state.config_dir, &user);
+        let arrived = reqs.mark_arrived(&owned, history::now());
+        if !arrived.is_empty() {
+            reqs.save(&state.config_dir, &user)?;
+        }
+        arrived
+    };
+    if arrived.is_empty() {
+        return Ok(());
+    }
+    // The library changed: refresh the "owned" cache too.
+    *state.owned_tmdb.lock().await = Some((user, std::time::Instant::now(), owned));
+    for r in arrived {
+        notify(app, &r);
+        let _ = app.emit("request-arrived", Arrived { title: r.title.clone(), item_id: r.item_id.clone() });
+    }
+    Ok(())
+}
+
+fn notify<R: tauri::Runtime>(app: &tauri::AppHandle<R>, r: &Request) {
+    use tauri_plugin_notification::NotificationExt;
+    let what = if r.media_type == "tv" { "is in your library" } else { "is ready to watch" };
+    let res = app.notification().builder().title(&r.title).body(format!("{} {what}.", r.title)).show();
+    if let Err(e) = res {
+        eprintln!("[requests] notification: {e}");
+    }
+}
+
+/// Watch for requested titles arriving while the app runs.
+pub fn spawn_arrival_watch<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    use tauri::Manager;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            let state = app.state::<AppState>();
+            if state.client.read().await.is_some() {
+                if let Err(e) = check_arrivals(&app, &state).await {
+                    eprintln!("[requests] {e}");
+                }
+            }
+            tokio::time::sleep(WATCH_EVERY).await;
+        }
+    });
+}
