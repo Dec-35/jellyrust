@@ -215,6 +215,8 @@ export interface QueueItem {
   state: "downloading" | "queued" | "paused" | "importing" | "warning" | "failed";
   message?: string | null;
   timeLeft?: string | null;
+  /** Bytes per second while downloading, once measured. */
+  speed?: number | null;
   quality?: string | null;
   client?: string | null;
 }

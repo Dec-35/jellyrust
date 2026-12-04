@@ -14,6 +14,7 @@ mod platform;
 mod player;
 mod secrets;
 mod snapshots;
+mod speed;
 mod state;
 mod subtitles;
 mod taste;
@@ -79,6 +80,7 @@ pub fn run() {
                     recommendations: Mutex::new(None),
                     history_lock: Mutex::new(()),
                     requests_lock: Mutex::new(()),
+                    speeds: Default::default(),
                     posters: Default::default(),
                     snapshots: snapshots::Snapshots::new(snapshot_dir),
                     trending: Mutex::new(Default::default()),

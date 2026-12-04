@@ -93,12 +93,31 @@ async fn fill_posters(state: &AppState, queue: &mut [QueueItem], requests: &[Req
     }
 }
 
+async fn measure_speeds(state: &AppState, queue: &mut [QueueItem]) {
+    let mut meter = state.speeds.lock().await;
+    let now = std::time::Instant::now();
+    let mut active = Vec::new();
+    for item in queue.iter_mut().filter(|i| i.state == "downloading") {
+        let key = format!("{}:{}:{}", item.service.name(), item.ids[0], item.release);
+        item.speed = meter.update(&key, item.size * (1.0 - item.progress), now);
+        active.push(key);
+    }
+    meter.retain(&active);
+}
+
+/// `live`: someone is watching progress, so have Radarr/Sonarr re-read their
+/// download client (the result shows up on the next call).
 #[tauri::command]
-pub async fn get_downloads(state: State<'_, AppState>) -> Result<Downloads> {
+pub async fn get_downloads(state: State<'_, AppState>, live: Option<bool>) -> Result<Downloads> {
     let (mut queue, mut errors, mut configured) = (Vec::new(), Vec::new(), false);
     for service in [Service::Radarr, Service::Sonarr] {
         let Ok(client) = crate::discover::arr_client(&state, service).await else { continue };
         configured = true;
+        if live == Some(true) {
+            if let Err(e) = client.refresh_queue().await {
+                eprintln!("[downloads] refresh: {e}");
+            }
+        }
         match client.queue().await {
             Ok(q) => queue.extend(q),
             Err(e) => errors.push(e.to_string()),
@@ -115,6 +134,7 @@ pub async fn get_downloads(state: State<'_, AppState>) -> Result<Downloads> {
         None => vec![],
     };
     fill_posters(&state, &mut queue, &requests).await;
+    measure_speeds(&state, &mut queue).await;
     let downloading = |r: &Request| {
         queue.iter().any(|q| q.media_type == r.media_type && q.tmdb_id == Some(r.tmdb_id))
     };

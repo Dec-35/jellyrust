@@ -1,7 +1,7 @@
 <script lang="ts">
   // Radarr and Sonarr's queues, plus titles requested from the app that
-  // haven't been grabbed yet or arrived recently. Refreshes every few
-  // seconds while open.
+  // haven't been grabbed yet or arrived recently. Polls while open: quickly
+  // while something is downloading.
   import Ban from "@lucide/svelte/icons/ban";
   import Film from "@lucide/svelte/icons/film";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -18,16 +18,19 @@
 
   let { onopentmdb, onopenitem }: { onopentmdb: (item: TmdbItem) => void; onopenitem: (id: string) => void } = $props();
 
-  const REFRESH_MS = 5000;
+  const ACTIVE_MS = 3000;
+  const IDLE_MS = 10_000;
   let data = $state<Downloads | null>(null);
   let error = $state<string | null>(null);
   /** Queue entry asking "remove how?" (first id). */
   let confirming = $state<number | null>(null);
   let busy = $state<string | null>(null);
 
+  const active = () => !!data?.queue.some((q) => q.state === "downloading");
+
   async function load() {
     try {
-      data = await api.downloads();
+      data = await api.downloads(active());
       error = null;
     } catch (e) {
       error = errorText(e);
@@ -35,9 +38,27 @@
   }
 
   onMount(() => {
-    void load();
-    const t = setInterval(() => document.visibilityState === "visible" && load(), REFRESH_MS);
-    return () => clearInterval(t);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let running = false;
+    let alive = true;
+    // One request at a time: the next is scheduled when the last has answered.
+    async function poll() {
+      if (running) return;
+      running = true;
+      clearTimeout(timer);
+      if (document.visibilityState === "visible") await load();
+      running = false;
+      if (alive) timer = setTimeout(poll, active() ? ACTIVE_MS : IDLE_MS);
+    }
+    // Catch up at once when the window comes back.
+    const onVisibility = () => document.visibilityState === "visible" && void poll();
+    document.addEventListener("visibilitychange", onVisibility);
+    void poll();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   });
 
   const searching = $derived((data?.requests ?? []).filter((r) => r.state === "searching"));
@@ -64,6 +85,7 @@
     return `${Math.max(1, min)} min left`;
   }
   const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 0 ? `${Math.round(b / 1e6)} MB` : null);
+  const rate = (b: number) => `${(b / 1e6).toFixed(1)} MB/s`;
   const ago = (secs: number) => {
     const d = Math.floor((Date.now() / 1000 - secs) / 86400);
     return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
@@ -112,18 +134,17 @@
 <div class="page">
   <h1>Downloads</h1>
 
-  {#if error}
-    <p class="error">{error}</p>
-  {:else if !data}
+  {#if error}<p class="error">{error}</p>{/if}
+  {#if !data && !error}
     <div class="list">
       {#each [0, 1, 2] as i (i)}<div class="skeleton"></div>{/each}
     </div>
-  {:else if !data.configured}
+  {:else if data && !data.configured}
     <p class="dim">
       Connect Radarr or Sonarr in <button class="link" onclick={() => nav.root({ name: "settings" })}>Settings</button> to see
       downloads here.
     </p>
-  {:else}
+  {:else if data}
     {#each data.errors as e (e)}<p class="error small">{e}</p>{/each}
 
     {#if empty}
@@ -146,6 +167,7 @@
                     <span class="chip {chipClass(q.state)}">
                       {STATE_LABEL[q.state]}{q.state === "downloading" ? ` · ${Math.round(q.progress * 100)}%` : ""}
                     </span>
+                    {#if q.speed != null && q.state === "downloading"}<span class="small speed">{rate(q.speed)}</span>{/if}
                     {#if left && q.state === "downloading"}<span class="dim small">{left}</span>{/if}
                   </div>
                   {#if q.state === "downloading" || q.state === "paused" || q.state === "queued"}
@@ -243,6 +265,7 @@
   section { margin-bottom: var(--sp-6); }
   .small { font-size: var(--fs-sm); }
   .tiny { font-size: var(--fs-xs); }
+  .speed { font-variant-numeric: tabular-nums; }
   .warn { color: var(--warning); }
   .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }

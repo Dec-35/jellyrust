@@ -77,7 +77,7 @@ export const api = {
   diskUsage: () => invoke<Disk[]>("disk_usage"),
   arrGrab: (mediaType: string, guid: string, indexerId: number, request?: RequestArg) =>
     invoke<void>("arr_grab", { mediaType, guid, indexerId, request: request ?? null }),
-  downloads: () => invoke<Downloads>("get_downloads"),
+  downloads: (live = false) => invoke<Downloads>("get_downloads", { live }),
   removeDownload: (service: ArrService, ids: number[], blocklist: boolean) =>
     invoke<void>("remove_download", { service, ids, blocklist }),
   searchRequest: (mediaType: string, arrId: number) => invoke<void>("search_request", { mediaType, arrId }),

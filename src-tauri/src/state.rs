@@ -35,6 +35,8 @@ pub struct AppState {
     pub history_lock: Mutex<()>,
     /// Serialises request-file updates.
     pub requests_lock: Mutex<()>,
+    /// Download speeds, measured across reads of the queue.
+    pub speeds: Mutex<crate::speed::SpeedMeter>,
     /// TMDB poster files by "movie:id"/"tv:id" (queue items Radarr/Sonarr
     /// don't give one for).
     pub posters: Mutex<std::collections::HashMap<String, Option<String>>>,

@@ -243,6 +243,8 @@ pub struct QueueItem {
     pub state: String,
     pub message: Option<String>,
     pub time_left: Option<String>,
+    /// Bytes per second while downloading, once measured (see `speed`).
+    pub speed: Option<f64>,
     pub quality: Option<String>,
     pub client: Option<String>,
 }
@@ -355,6 +357,7 @@ pub fn parse_queue(service: Service, body: &Value) -> Vec<QueueItem> {
             state: queue_state(r).to_owned(),
             message: queue_message(r),
             time_left: r.get("timeleft").and_then(Value::as_str).map(str::to_owned),
+            speed: None,
             quality: r.pointer("/quality/quality/name").and_then(Value::as_str).map(str::to_owned),
             client: r.get("downloadClient").and_then(Value::as_str).map(str::to_owned),
         });
@@ -500,6 +503,13 @@ impl ArrClient {
         };
         let body = self.get(&format!("queue?page=1&pageSize=200&{extra}")).await?;
         Ok(parse_queue(self.service, &body))
+    }
+
+    /// Ask for a new look at the download client. Left alone, the queue's
+    /// progress only moves about once a minute.
+    pub async fn refresh_queue(&self) -> Result<()> {
+        let cmd = json!({ "name": "RefreshMonitoredDownloads" });
+        self.send(self.req(reqwest::Method::POST, "command").json(&cmd)).await.map(|_| ())
     }
 
     /// Remove downloads from the queue and the download client. `blocklist`
