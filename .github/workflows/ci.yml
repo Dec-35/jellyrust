@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # Tags vX.Y.Z publish a GitHub release with the Flatpak attached; the
+    # app's update check (src-tauri/src/updates.rs) looks there.
+    tags: ['v*']
   pull_request:
 
 concurrency:
@@ -38,6 +41,8 @@ jobs:
   flatpak:
     name: Flatpak bundle
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
@@ -56,8 +61,23 @@ jobs:
           rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/toolcache/* /host/boost/*
           df -h /
       - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "::error::src-tauri/Cargo.toml is not $v"; exit 1; }
+          grep -q "\"version\": \"$v\"" src-tauri/tauri.conf.json || { echo "::error::tauri.conf.json is not $v"; exit 1; }
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: jellyrust.flatpak
           manifest-path: packaging/linux/fr.akelio.JellyRust.yml
           cache-key: flatpak-builder-${{ hashFiles('packaging/linux/**') }}
+      - name: Name the bundle for the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: cp jellyrust.flatpak "jellyrust-${GITHUB_REF_NAME#v}-x86_64.flatpak"
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: jellyrust-*-x86_64.flatpak
+          generate_release_notes: true

@@ -7,6 +7,7 @@
   import { api, errorText } from "../lib/api";
   import { toast } from "../lib/toast.svelte";
   import ArrSettings from "../components/ArrSettings.svelte";
+  import { checkForUpdate, installUpdate, update as appUpdate } from "../lib/update.svelte";
   import type { ArrSummary, NowPlaying, SubtitleStyle } from "../lib/types";
 
   let style = $state<SubtitleStyle | null>(null);
@@ -15,6 +16,7 @@
   let trailers = $state(true);
   let tmdbConfigured = $state(false);
   let radarr = $state<ArrSummary | null>(null);
+  let version = $state("");
   let sonarr = $state<ArrSummary | null>(null);
   let tmdbKey = $state("");
   let tmdbBusy = $state(false);
@@ -34,6 +36,7 @@
   ];
 
   onMount(() => {
+    api.appInfo().then((i) => (version = i.version), () => {});
     api.settings().then(
       (s) => {
         style = s.subtitleStyle;
@@ -308,6 +311,26 @@
         <kbd>z</kbd> / <kbd>x</kbd> shift it by 0.1 s.
       </p>
     {/if}
+  </section>
+  <section>
+    <h2>About</h2>
+    <div class="row">
+      <span>Version</span>
+      <span>JellyRust {version}</span>
+      {#if appUpdate.phase === "available" && appUpdate.info}
+        <button class="primary" onclick={installUpdate}>Update to {appUpdate.info.version}</button>
+      {:else if appUpdate.phase === "downloading"}
+        <span class="dim small">Downloading… {Math.round(appUpdate.progress * 100)}%</span>
+      {:else if appUpdate.phase === "opened"}
+        <span class="dim small">Opened the installer: confirm it, then restart JellyRust.</span>
+      {:else}
+        <button onclick={() => checkForUpdate(true)} disabled={appUpdate.phase === "checking"}>
+          {appUpdate.phase === "checking" ? "Checking…" : "Check for updates"}
+        </button>
+        {#if appUpdate.checkedUpToDate}<span class="ok">Up to date</span>{/if}
+        {#if appUpdate.phase === "error"}<span class="error small">{appUpdate.error}</span>{/if}
+      {/if}
+    </div>
   </section>
 </div>
 

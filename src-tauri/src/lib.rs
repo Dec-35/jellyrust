@@ -14,6 +14,7 @@ mod state;
 mod subtitles;
 mod tmdb;
 mod trailers;
+mod updates;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
@@ -139,6 +140,8 @@ pub fn run() {
             discover::disk_usage,
             discover::library_recommendations,
             discover::get_trending,
+            commands::check_update,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

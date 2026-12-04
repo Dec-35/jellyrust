@@ -40,3 +40,12 @@ To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.
 - Trailer cache (capped at 2 GB): `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/trailers/`
 - Jellyfin token: system keyring (Secret Service), never on disk in plain text
 - Your own mpv overrides: `~/.var/app/fr.akelio.JellyRust/config/mpv/`
+
+## Releases and updates
+
+```sh
+packaging/release.sh 0.2.0   # bump versions, commit, tag v0.2.0
+git push --follow-tags       # CI builds the Flatpak and publishes the GitHub release
+```
+
+Installed apps check the latest GitHub release shortly after startup (and from Settings → About). Accepting downloads the release's `.flatpak` and opens it in the system installer (KDE Discover / GNOME Software); restart JellyRust afterwards. Manual install: `flatpak install --user jellyrust-X.Y.Z-x86_64.flatpak`. The check needs the repository to be public. Windows builds will use the same releases (an `.msi` / `-setup.exe` asset).

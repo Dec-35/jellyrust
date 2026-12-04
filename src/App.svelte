@@ -6,7 +6,9 @@
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
+  import UpdateBanner from "./components/UpdateBanner.svelte";
   import UserMenu from "./components/UserMenu.svelte";
+  import { checkForUpdate } from "./lib/update.svelte";
   import { moveFocus, type Direction } from "./lib/focus";
   import { menu, openMenuForFocused } from "./lib/menu.svelte";
   import { startGamepad } from "./lib/gamepad";
@@ -39,6 +41,8 @@
       .restoreSession()
       .then((s) => (session = s), (e) => toast.show(errorText(e)))
       .finally(() => (booted = true));
+    // Quietly look for a new release once things have settled.
+    const updateTimer = setTimeout(() => checkForUpdate(), 5000);
     startGamepad({
       back: () => (menu.current ? menu.close() : nav.back()),
       fullscreen: toggleFullscreen,
@@ -48,7 +52,10 @@
       listen("playback-stopped", () => data.invalidate()),
       listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
     ];
-    return () => unlisten.forEach((p) => void p.then((u) => u()));
+    return () => {
+      clearTimeout(updateTimer);
+      unlisten.forEach((p) => void p.then((u) => u()));
+    };
   });
 
   $effect(() => {
@@ -180,6 +187,7 @@
 {/if}
 
 <ContextMenu />
+<UpdateBanner />
 
 {#if toast.message}
   <div class="toast" role="status">{toast.message}</div>

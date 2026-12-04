@@ -155,6 +155,29 @@ pub async fn set_subtitle_delay(state: State<'_, AppState>, seconds: f64) -> Res
     state.player.set_property("sub-delay", serde_json::json!(seconds)).await
 }
 
+/// Newer release for this platform on GitHub (`None`: up to date).
+#[tauri::command]
+pub async fn check_update(state: State<'_, AppState>) -> Result<Option<crate::updates::UpdateInfo>> {
+    crate::updates::check(&state.http).await
+}
+
+/// Download the release file and open it with the system installer.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle, state: State<'_, AppState>, info: UpdateArg) -> Result<String> {
+    // Re-check rather than trusting what the page sends back.
+    let latest = crate::updates::check(&state.http).await?.ok_or_else(|| AppError::Other("Already up to date".into()))?;
+    if latest.version != info.version {
+        return Err(AppError::Other("A different update is available now; check again".into()));
+    }
+    let path = crate::updates::download_and_open(&app, &state.http, &latest).await?;
+    Ok(path.display().to_string())
+}
+
+#[derive(serde::Deserialize)]
+pub struct UpdateArg {
+    version: String,
+}
+
 #[tauri::command]
 pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo> {
     Ok(AppInfo { version: env!("CARGO_PKG_VERSION"), flatpak: platform::is_flatpak(), tv: tv_mode_requested(), player: state.player.info().await })

@@ -18,6 +18,7 @@ import type {
   ArrState,
   Release,
   Disk,
+  UpdateInfo,
 } from "./types";
 
 export const api = {
@@ -66,6 +67,8 @@ export const api = {
     invoke<Release[]>("arr_releases", { mediaType, id, season: season ?? null }),
   libraryRecommendations: (itemId: string) => invoke<TmdbItem[]>("library_recommendations", { itemId }),
   trending: (window: "day" | "week") => invoke<TmdbItem[]>("get_trending", { window }),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: (version: string) => invoke<string>("install_update", { info: { version } }),
   diskUsage: () => invoke<Disk[]>("disk_usage"),
   arrGrab: (mediaType: string, guid: string, indexerId: number) =>
     invoke<void>("arr_grab", { mediaType, guid, indexerId }),

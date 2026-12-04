@@ -164,7 +164,7 @@ mod tests {
         assert!(!youtube_url("http://www.youtube.com/watch?v=x"));
         assert!(!youtube_url("https://evil.example/watch?v=x"));
         assert!(!youtube_url("--exec=rm"));
-        assert!(valid_id("824126bd0b3b4a1d81743c1e603bcfa1"));
+        assert!(valid_id("0123456789abcdef0123456789abcdef"));
         assert!(!valid_id("../x") && !valid_id(""));
     }
 

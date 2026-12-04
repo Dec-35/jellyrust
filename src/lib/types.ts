@@ -243,3 +243,13 @@ export interface Disk {
   free: number;
   total: number;
 }
+
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string;
+  pageUrl: string;
+  assetName: string;
+  assetUrl: string;
+  size: number;
+}
