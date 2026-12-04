@@ -13,9 +13,11 @@ flatpak info fr.akelio.JellyRust >/dev/null 2>&1 || {
 
 BIN=src-tauri/target/dev-bin
 mkdir -p "$BIN"
+# The app talks to mpv over a socket in the host's $XDG_RUNTIME_DIR/jellyrust,
+# so the sandbox needs to see that directory.
 cat > "$BIN/mpv" <<'SH'
 #!/bin/sh
-exec flatpak run --command=mpv fr.akelio.JellyRust "$@"
+exec flatpak run --command=mpv --filesystem=xdg-run/jellyrust fr.akelio.JellyRust "$@"
 SH
 # Trailers are written to the host app's cache dir.
 cat > "$BIN/yt-dlp" <<'SH'
