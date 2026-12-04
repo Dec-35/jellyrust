@@ -58,6 +58,7 @@ pub struct Settings {
     tmdb_configured: bool,
     radarr: ArrSummary,
     sonarr: ArrSummary,
+    bazarr: BazarrSummary,
     subtitle_style: SubtitleStyle,
     default_subtitle_style: SubtitleStyle,
     now_playing: Option<NowPlaying>,
@@ -74,6 +75,13 @@ pub struct ArrSummary {
     ready: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BazarrSummary {
+    url: String,
+    has_key: bool,
+}
+
 impl ArrSummary {
     fn new(config: ArrConfig, has_key: bool) -> Self {
         Self { ready: has_key && config.ready(), config, has_key }
@@ -86,6 +94,10 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         let cfg = state.config.lock().await;
         (cfg.autoplay_next(), cfg.trailers(), cfg.subtitle_style(), (cfg.radarr.clone(), cfg.sonarr.clone()))
     };
+    let bazarr = BazarrSummary {
+        url: state.config.lock().await.bazarr_url.clone().unwrap_or_default(),
+        has_key: crate::discover::api_key(&state, crate::bazarr::KEY_ACCOUNT).await.is_some(),
+    };
     let cfg_arr = (
         ArrSummary::new(cfg_arr.0, crate::discover::arr_key(&state, Service::Radarr).await.is_some()),
         ArrSummary::new(cfg_arr.1, crate::discover::arr_key(&state, Service::Sonarr).await.is_some()),
@@ -96,6 +108,7 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         tmdb_configured: crate::discover::tmdb_client(&state).await.is_some(),
         radarr: cfg_arr.0,
         sonarr: cfg_arr.1,
+        bazarr,
         subtitle_style,
         default_subtitle_style: SubtitleStyle::default(),
         now_playing: state.now_playing.lock().await.clone(),

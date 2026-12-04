@@ -19,6 +19,8 @@ import type {
   Release,
   Disk,
   UpdateInfo,
+  SubtitleOverview,
+  FoundSubtitle,
 } from "./types";
 
 export const api = {
@@ -75,6 +77,14 @@ export const api = {
   setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
   prepareTrailer: (itemId: string) => invoke<string | null>("prepare_trailer", { itemId }),
   setSubtitleDelay: (seconds: number) => invoke<void>("set_subtitle_delay", { seconds }),
+  bazarrConnect: (url: string, key: string) => invoke<string>("bazarr_connect", { url, key }),
+  bazarrDisconnect: () => invoke<void>("bazarr_disconnect"),
+  subtitlesOverview: (itemId: string) => invoke<SubtitleOverview>("subtitles_overview", { itemId }),
+  subtitlesSearch: (itemId: string) => invoke<FoundSubtitle[]>("subtitles_search", { itemId }),
+  subtitlesDownload: (itemId: string, found: FoundSubtitle) =>
+    invoke<{ refreshed: boolean }>("subtitles_download", { itemId, found }),
+  subtitlesAuto: (itemId: string, language: string, hi: boolean, forced: boolean) =>
+    invoke<{ refreshed: boolean }>("subtitles_auto", { itemId, language, hi, forced }),
 };
 
 export function errorText(e: unknown): string {

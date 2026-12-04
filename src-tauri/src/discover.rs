@@ -21,7 +21,7 @@ const OWNED_TTL: Duration = Duration::from_secs(300);
 const RECS_TTL: Duration = Duration::from_secs(6 * 3600);
 
 /// API key for `account`, read from the keyring once per run.
-async fn api_key(state: &AppState, account: &str) -> Option<String> {
+pub async fn api_key(state: &AppState, account: &str) -> Option<String> {
     let mut keys = state.api_keys.lock().await;
     if let Some(k) = keys.get(account) {
         return k.clone();
@@ -34,7 +34,7 @@ async fn api_key(state: &AppState, account: &str) -> Option<String> {
     key
 }
 
-async fn store_key(state: &AppState, account: &str, key: Option<&str>) -> Result<()> {
+pub async fn store_key(state: &AppState, account: &str, key: Option<&str>) -> Result<()> {
     secrets::set_api_key(account, key).await?;
     state.api_keys.lock().await.insert(account.to_owned(), key.map(str::to_owned));
     Ok(())
@@ -345,6 +345,11 @@ async fn arr(state: &AppState, service: Service) -> Result<(ArrClient, ArrConfig
         Some(k) if !cfg.url.is_empty() => Ok((ArrClient::new(state.http.clone(), service, &cfg.url, &k)?, cfg)),
         _ => Err(AppError::Other(format!("Set up {} in Settings first", service.name()))),
     }
+}
+
+/// Client for a configured Radarr/Sonarr (error if not set up).
+pub async fn arr_client(state: &AppState, service: Service) -> Result<ArrClient> {
+    arr(state, service).await.map(|(c, _)| c)
 }
 
 async fn save_arr(state: &AppState, service: Service, f: impl FnOnce(&mut ArrConfig)) -> Result<()> {

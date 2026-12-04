@@ -405,6 +405,19 @@ impl JellyfinClient {
         Ok(())
     }
 
+    /// Rescan one item's files (e.g. to pick up a new external subtitle).
+    /// Needs an administrator account.
+    pub async fn refresh_item(&self, item_id: &str) -> Result<()> {
+        let q = [
+            ("metadataRefreshMode", "Default"),
+            ("imageRefreshMode", "None"),
+            ("replaceAllMetadata", "false"),
+            ("replaceAllImages", "false"),
+        ];
+        Self::send(self.request(Method::POST, &format!("Items/{item_id}/Refresh"))?.query(&q)).await?;
+        Ok(())
+    }
+
     /// Clear the resume point, which also drops the item from Continue Watching.
     pub async fn reset_progress(&self, item_id: &str) -> Result<()> {
         let uid = self.user_id()?;

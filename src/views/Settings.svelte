@@ -7,6 +7,7 @@
   import { api, errorText } from "../lib/api";
   import { toast } from "../lib/toast.svelte";
   import ArrSettings from "../components/ArrSettings.svelte";
+  import BazarrSettings from "../components/BazarrSettings.svelte";
   import { checkForUpdate, installUpdate, update as appUpdate } from "../lib/update.svelte";
   import type { ArrSummary, NowPlaying, SubtitleStyle } from "../lib/types";
 
@@ -18,6 +19,7 @@
   let radarr = $state<ArrSummary | null>(null);
   let version = $state("");
   let sonarr = $state<ArrSummary | null>(null);
+  let bazarr = $state<{ url: string; hasKey: boolean } | null>(null);
   let tmdbKey = $state("");
   let tmdbBusy = $state(false);
   let now = $state<NowPlaying | null>(null);
@@ -46,6 +48,7 @@
         tmdbConfigured = s.tmdbConfigured;
         radarr = s.radarr;
         sonarr = s.sonarr;
+        bazarr = s.bazarr;
         now = s.nowPlaying;
       },
       (e) => toast.show(errorText(e)),
@@ -180,6 +183,7 @@
 
   {#if radarr}<ArrSettings service="radarr" summary={radarr} />{/if}
   {#if sonarr}<ArrSettings service="sonarr" summary={sonarr} />{/if}
+  {#if bazarr}<BazarrSettings summary={bazarr} />{/if}
 
   {#if style}
     <section>

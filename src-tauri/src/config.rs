@@ -36,6 +36,7 @@ pub struct Config {
     pub trailers: Option<bool>,
     pub radarr: crate::arr::ArrConfig,
     pub sonarr: crate::arr::ArrConfig,
+    pub bazarr_url: Option<String>,
     /// Subtitle appearance per Jellyfin user id.
     pub subtitle_styles: HashMap<String, SubtitleStyle>,
     /// Subtitle delay in seconds per title (see `subtitles::delay_key`).

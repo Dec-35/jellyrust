@@ -11,6 +11,7 @@
 - **Phase 2 — mostly done.** mpv playback with uosc, Jellyfin progress reporting and resume, audio/subtitle choice, autoplay with a Netflix-style "Next Episode" button at the credits, "Skip Intro" (both from Jellyfin segments or chapters, with heuristics for unnamed chapters), clear errors for unreadable files. Left: **HDR verification**, clickable overlay buttons.
 - **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
 - **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
+- **v2 — in progress (branch `v2`).** Bazarr subtitles: built, to test.
 
 ## Stack and architecture
 
@@ -98,7 +99,7 @@ No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
 
 - **Embedded mpv:** render inside your window using the mpv render API, with your own overlay controls (seek bar, skip intro, up-next card). Only attempt this once v1 is stable. HDR with a compositing UI is the hardest part, and on Linux it also depends on WebKitGTK and compositor support.
 - **Better recommendations:** blend TMDB recommendations with your own signals (rewatches, abandonment, time of day) and allow thumbs up/down feedback.
-- **Subtitle extras:** Bazarr integration to fetch text subs when only PGS exists, and per-show subtitle profiles.
+- **Subtitle extras (Bazarr: built).** Settings → Bazarr (URL + key). Movie and episode pages get a Subtitles dialog: present and missing languages from Bazarr's profile, one-click automatic search per missing language, and a provider search to pick a file. Jellyfin rescans the item afterwards (admin accounts; otherwise at the next library scan). Ids are mapped through Radarr/Sonarr. Left: per-show subtitle profiles.
 - **Skip intro and credits:** use Jellyfin's chapter or segment data.
 - **Offline cache and fast startup:** store metadata locally (SQLite, under `$XDG_DATA_HOME`) so the home page renders instantly.
 - **Quality of life:** multiple profiles, a "new episodes" notification (through the notification portal), and a download-queue view from the *arr APIs.

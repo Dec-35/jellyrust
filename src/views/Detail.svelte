@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Captions from "@lucide/svelte/icons/captions";
   import Row from "../components/Row.svelte";
+  import SubtitleFinder from "../components/SubtitleFinder.svelte";
   import Trailer from "../components/Trailer.svelte";
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
@@ -31,6 +33,10 @@
   let similarMissing = $state<TmdbItem[]>([]);
   let current = ""; // id being loaded; drops stale responses
   let trailerShowing = $state(false);
+  let bazarr = $state(false);
+  /** Item the Subtitles dialog is open for. */
+  let finding = $state<{ id: string; title: string } | null>(null);
+  api.settings().then((s) => (bazarr = !!s.bazarr.url && s.bazarr.hasKey), () => {});
 
   async function load(itemId: string, soft: boolean) {
     current = itemId;
@@ -119,6 +125,12 @@
     return h ? `${h}p` : null;
   }
   const hdr = $derived(video?.videoRange === "HDR" ? (video.videoRangeType ?? "HDR") : null);
+  const IMAGE_SUBS = ["pgssub", "pgs", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub"];
+  const onlyImageSubs = $derived(subs.length > 0 && subs.every((s) => IMAGE_SUBS.includes((s.codec ?? "").toLowerCase())));
+  const canFindSubs = $derived(bazarr && (item?.type === "Movie" || item?.type === "Episode"));
+  const subsTitle = $derived(
+    item?.type === "Episode" ? `${item.seriesName ?? ""} ${episodeCode(item)}`.trim() : (item?.name ?? ""),
+  );
   const trackName = (s: MediaStream) => s.displayTitle ?? s.title ?? s.language ?? `Track ${s.index}`;
 </script>
 
@@ -165,6 +177,9 @@
         >
           ▶ {playLabel}
         </button>
+        {#if canFindSubs}
+          <button onclick={() => (finding = { id: item!.id, title: subsTitle })}><Captions size={18} /> Subtitles</button>
+        {/if}
       </div>
       {#if item.type !== "Series" && (audio.length > 1 || subs.length)}
         <div class="tracks small">
@@ -190,6 +205,9 @@
         </div>
       {:else if audio.length === 1}
         <p class="dim small">Audio: {trackName(audio[0])}</p>
+      {/if}
+      {#if canFindSubs && onlyImageSubs}
+        <p class="dim small">Only image subtitles here: they can't be restyled. Text ones are a click away in Subtitles.</p>
       {/if}
     </div>
   </section>
@@ -218,6 +236,16 @@
                 {#if ep.overview}<p class="small ep-overview">{ep.overview}</p>{/if}
               </div>
             </button>
+            {#if bazarr}
+              <button
+                class="ep-subs"
+                onclick={() => (finding = { id: ep.id, title: `${item!.name} ${episodeCode(ep)}` })}
+                aria-label="Subtitles for episode {ep.indexNumber ?? ''}"
+                title="Subtitles"
+              >
+                <Captions size={18} />
+              </button>
+            {/if}
           </li>
         {/each}
       </ol>
@@ -241,6 +269,10 @@
   {/if}
 
   <Row title="More like this" items={similar} onactivate={onopen} missing={similarMissing} onmissing={onopentmdb} />
+{/if}
+
+{#if finding}
+  <SubtitleFinder itemId={finding.id} title={finding.title} onclose={() => (finding = null)} />
 {/if}
 
 <style>
@@ -279,6 +311,7 @@
   .tagline { font-style: italic; }
   .overview { text-shadow: 0 1px 8px #000; max-width: 70ch; }
   .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .actions button { display: inline-flex; align-items: center; gap: 8px; }
   .tracks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; }
   .tracks label { display: flex; align-items: center; gap: 10px; }
   select {
@@ -298,6 +331,23 @@
   .episodes { list-style: none; margin: 0; padding: 0 var(--pad-page); display: flex; flex-direction: column; gap: 8px; }
   .episode { display: flex; gap: 16px; width: 100%; text-align: left; padding: 8px; background: none; }
   .episode:hover { background: var(--bg-raised); }
+  .episodes li { position: relative; }
+  .ep-subs {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .episodes li:hover .ep-subs, .ep-subs:focus-visible { opacity: 1; }
+  .ep-subs:hover { background: var(--accent-strong); }
   .thumb {
     position: relative;
     flex: none;

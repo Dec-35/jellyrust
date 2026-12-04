@@ -1,4 +1,5 @@
 mod arr;
+mod bazarr;
 mod commands;
 mod discover;
 mod config;
@@ -140,6 +141,12 @@ pub fn run() {
             discover::disk_usage,
             discover::library_recommendations,
             discover::get_trending,
+            bazarr::bazarr_connect,
+            bazarr::bazarr_disconnect,
+            bazarr::subtitles_overview,
+            bazarr::subtitles_search,
+            bazarr::subtitles_download,
+            bazarr::subtitles_auto,
             commands::check_update,
             commands::install_update,
         ])

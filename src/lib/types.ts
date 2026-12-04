@@ -151,6 +151,7 @@ export interface Settings {
   tmdbConfigured: boolean;
   radarr: ArrSummary;
   sonarr: ArrSummary;
+  bazarr: { url: string; hasKey: boolean };
   subtitleStyle: SubtitleStyle;
   defaultSubtitleStyle: SubtitleStyle;
   nowPlaying: NowPlaying | null;
@@ -196,6 +197,35 @@ export interface TmdbDetails {
 }
 
 export type ArrService = "radarr" | "sonarr";
+
+/** A subtitle language as Bazarr reports it (`code`: ISO 639-1). */
+export interface SubLang {
+  name: string;
+  code: string;
+  forced: boolean;
+  hi: boolean;
+  path?: string | null;
+}
+
+export interface SubtitleOverview {
+  current: SubLang[];
+  missing: SubLang[];
+}
+
+/** A subtitle a Bazarr provider offers. Sent back as-is to download it. */
+export interface FoundSubtitle {
+  provider: string;
+  subtitle: string;
+  language: string;
+  score: number;
+  hi: boolean;
+  forced: boolean;
+  originalFormat: boolean;
+  release: string[];
+  uploader?: string | null;
+  matches: string[];
+  mismatches: string[];
+}
 
 export interface ArrSummary {
   url: string;

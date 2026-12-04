@@ -310,6 +310,21 @@ impl ArrClient {
         Ok(self.get(&path).await?.as_array().and_then(|a| a.first().cloned()))
     }
 
+    /// Radarr/Sonarr id of a title (TMDB id for Radarr, TVDB id for Sonarr).
+    pub async fn id_of(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self.find(id).await?.and_then(|v| v.get("id").and_then(Value::as_i64)))
+    }
+
+    /// Sonarr episode id from series id + season/episode numbers.
+    pub async fn episode_id(&self, series_id: i64, season: i64, episode: i64) -> Result<Option<i64>> {
+        let list = self.get(&format!("episode?seriesId={series_id}&seasonNumber={season}")).await?;
+        Ok(list.as_array().and_then(|a| {
+            a.iter()
+                .find(|e| e.get("episodeNumber").and_then(Value::as_i64) == Some(episode))
+                .and_then(|e| e.get("id").and_then(Value::as_i64))
+        }))
+    }
+
     pub async fn state(&self, id: i64) -> Result<ArrState> {
         let Some(item) = self.find(id).await? else { return Ok(ArrState::default()) };
         let arr_id = item.get("id").and_then(Value::as_i64);
