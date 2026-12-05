@@ -111,9 +111,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: packaging/macos/build.sh
+      # Video output is off: opening a window hangs now and then on GitHub's
+      # virtual Macs, so this checks that the app can control mpv, not video.
       - name: Keychain and mpv control tests
         run: |
-          JELLYRUST_MPV="$(ls -d "$PWD"/src-tauri/target/release/bundle/macos/JellyRust.app)/Contents/Resources/player/mpv.app/Contents/MacOS/mpv" \
+          printf '#!/bin/sh\nexec "%s" "$@" --vo=null\n' \
+            "$PWD/src-tauri/target/release/bundle/macos/JellyRust.app/Contents/Resources/player/mpv.app/Contents/MacOS/mpv" >"$RUNNER_TEMP/mpv"
+          chmod +x "$RUNNER_TEMP/mpv"
+          JELLYRUST_MPV="$RUNNER_TEMP/mpv" \
             cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv
       - name: Smoke test the disk image
         run: packaging/macos/smoke.sh jellyrust-*-aarch64.dmg smoke

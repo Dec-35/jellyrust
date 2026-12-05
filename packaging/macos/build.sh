@@ -34,6 +34,10 @@ UOSC=5.13.0
 YTDLP=2026.11.23
 DENO=2.9.8
 FFMPEG=9.1
+# FreeType matches the one in mpv.app (see below), libpng and brotli its deps.
+FREETYPE=2.15.0
+LIBPNG=1.6.59
+BROTLI=1.2.0
 
 # fetch <url> <sha256> <file name in the cache>
 fetch() {
@@ -74,6 +78,41 @@ if [ ! -x "$FFDIR/ffmpeg" ] || [ ! -x "$FFDIR/ffprobe" ]; then
   rm -rf "$src"
 fi
 
+# mpv.app's libfreetype (arm64) requires /usr/lib/libhvf.dylib, which only
+# exists from macOS 15.4: mpv aborts at launch on 15.0-15.3. Rebuild the same
+# version without it. Only headers are needed from libpng and brotli; the
+# libraries linked are the ones already in mpv.app.
+fetch "https://download.savannah.gnu.org/releases/freetype/freetype-$FREETYPE.tar.xz" \
+  93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5 "freetype-$FREETYPE.tar.xz"
+fetch "https://github.com/pnggroup/libpng/archive/refs/tags/v$LIBPNG.tar.gz" \
+  2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5 "libpng-$LIBPNG.tar.gz"
+fetch "https://github.com/google/brotli/archive/refs/tags/v$BROTLI.tar.gz" \
+  816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec "brotli-$BROTLI.tar.gz"
+
+# build_freetype <mpv.app's lib folder> <output file>
+build_freetype() {
+  local libs="$1" out="$2" work
+  work="$(mktemp -d)"
+  mkdir -p "$work/freetype" "$work/libpng" "$work/brotli"
+  tar -xf "$CACHE/freetype-$FREETYPE.tar.xz" -C "$work/freetype" --strip-components=1
+  tar -xzf "$CACHE/libpng-$LIBPNG.tar.gz" -C "$work/libpng" --strip-components=1
+  tar -xzf "$CACHE/brotli-$BROTLI.tar.gz" -C "$work/brotli" --strip-components=1
+  cp "$work/libpng/scripts/pnglibconf.h.prebuilt" "$work/libpng/pnglibconf.h"
+  (
+    cd "$work/freetype"
+    # ac_cv_header_hvf_Scaler_h=no: pretend the SDK has no HVF.
+    MACOSX_DEPLOYMENT_TARGET=15.0 ac_cv_header_hvf_Scaler_h=no \
+      LIBPNG_CFLAGS="-I$work/libpng" LIBPNG_LIBS="$libs/libpng16.16.dylib" \
+      BROTLI_CFLAGS="-I$work/brotli/c/include" BROTLI_LIBS="$libs/libbrotlidec.1.dylib" \
+      ./configure --disable-static --enable-shared --with-zlib=yes --with-bzip2=yes \
+      --with-png=yes --with-brotli=yes --with-harfbuzz=no
+    make -j"$(sysctl -n hw.ncpu)"
+  )
+  cp "$work/freetype/objs/.libs/libfreetype.6.dylib" "$out"
+  install_name_tool -id @executable_path/lib/libfreetype.6.dylib "$out"
+  rm -rf "$work"
+}
+
 pnpm tauri build --bundles app
 APP="${CARGO_TARGET_DIR:-$ROOT/src-tauri/target}/release/bundle/macos/JellyRust.app"
 PLAYER="$APP/Contents/Resources/player"
@@ -85,6 +124,16 @@ tmp="$(mktemp -d)"
 unzip -q "$CACHE/mpv-$MPV-$ARCH.zip" -d "$tmp"
 tar -xzf "$tmp/mpv.tar.gz" -C "$PLAYER"
 rm -rf "$tmp"
+
+MPV_LIBS="$PLAYER/mpv.app/Contents/MacOS/lib"
+if otool -L "$MPV_LIBS/libfreetype.6.dylib" | grep -q libhvf; then
+  FREETYPE_LIB="$CACHE/libfreetype-$FREETYPE-$ARCH.dylib"
+  [ -f "$FREETYPE_LIB" ] || build_freetype "$MPV_LIBS" "$FREETYPE_LIB"
+  cp -f "$FREETYPE_LIB" "$MPV_LIBS/libfreetype.6.dylib"
+  codesign --force --sign - "$MPV_LIBS/libfreetype.6.dylib"
+  # Reseal mpv.app around the replaced library.
+  codesign --force --sign - --preserve-metadata=entitlements,flags "$PLAYER/mpv.app"
+fi
 
 unzip -q "$CACHE/uosc-$UOSC.zip" 'scripts/*' 'fonts/*' -d "$PLAYER/config"
 rm -f "$PLAYER/config/scripts/uosc/bin/ziggy-linux" "$PLAYER/config/scripts/uosc/bin/ziggy-windows.exe"
