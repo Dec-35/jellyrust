@@ -40,7 +40,7 @@ To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.
 packaging/macos/build.sh    # on a Mac: writes jellyrust-X.Y.Z-<aarch64|x86_64>.dmg
 ```
 
-Needs the Xcode command line tools, Rust, Node and pnpm. It builds for the Mac it runs on (macOS 15 or later), downloads the pinned player tools and compiles a small ffmpeg (cached in `packaging/macos/.cache/`). CI builds the Apple Silicon image on every pull request, downloadable from the run's artifacts; releases don't include an Intel one yet.
+Needs the Xcode command line tools, Rust, Node and pnpm. It builds for the Mac it runs on (macOS 15 or later), downloads the pinned player tools and compiles FreeType and a small ffmpeg (cached in `packaging/macos/.cache/`). CI builds the Apple Silicon image on every pull request, downloadable from the run's artifacts; releases don't include an Intel one yet.
 
 The app is ad-hoc signed, not notarized, so macOS blocks a downloaded copy the first time: open it once, then allow it in System Settings → Privacy & Security → Open Anyway (or run `xattr -dr com.apple.quarantine /Applications/JellyRust.app`). After an update, Keychain may ask again for access to the saved sign-in.
 

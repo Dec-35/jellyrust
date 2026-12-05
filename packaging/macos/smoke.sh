@@ -40,6 +40,13 @@ while IFS= read -r f; do
 done < <(find "$APP" -type f)
 [ "$bad" = 0 ]
 
+echo "== nothing newer than macOS 15.0 is required from the system"
+# The runner's own macOS is newer, so launching here can't show this.
+sdk="$(ls -d /Applications/Xcode*.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk 2>/dev/null | head -1 || true)"
+sdk="${MACOS_MIN_SDK:-$sdk}"
+[ -n "$sdk" ] || { echo "no macOS 15.0 SDK (Xcode 16.0); set MACOS_MIN_SDK" >&2; exit 1; }
+python3 packaging/macos/check-system-deps.py "$APP" "$sdk"
+
 echo "== ffmpeg merges into mp4"
 say -o "$work/voice.aiff" "JellyRust smoke test"
 afconvert -f m4af -d aac "$work/voice.aiff" "$work/voice.m4a"
@@ -84,6 +91,12 @@ if grep -E '\[(e|f)\]\[(uosc|cplayer|config)' "$out/mpv.log"; then
   echo "mpv reported errors" >&2
   exit 1
 fi
+codesign --verify --deep "$APP"
+
+echo "== video: a real window, the app's config"
+for i in 1 2 3 4 5; do
+  python3 packaging/macos/check-video.py "$PLAYER/mpv.app/Contents/MacOS/mpv" "$PLAYER/config" "$out"
+done
 codesign --verify --deep "$APP"
 
 echo "== the app starts"

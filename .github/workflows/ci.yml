@@ -90,6 +90,11 @@ jobs:
     # No Intel job: playback timed out on GitHub's Intel runner (not yet
     # diagnosed). packaging/macos/build.sh still builds on an Intel Mac.
     runs-on: macos-15
+    env:
+      # GitHub's Macs are virtual machines, and mpv segfaults in their GPU
+      # driver (AppleParavirtGPU) when MoltenVK allocates textures from Metal
+      # heaps. Only CI needs this; the app doesn't set it.
+      MVK_CONFIG_USE_MTLHEAP: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -113,7 +118,7 @@ jobs:
       - run: packaging/macos/build.sh
       - name: Keychain and mpv control tests
         run: |
-          JELLYRUST_MPV="$(ls -d "$PWD"/src-tauri/target/release/bundle/macos/JellyRust.app)/Contents/Resources/player/mpv.app/Contents/MacOS/mpv" \
+          JELLYRUST_MPV="$PWD/src-tauri/target/release/bundle/macos/JellyRust.app/Contents/Resources/player/mpv.app/Contents/MacOS/mpv" \
             cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv
       - name: Smoke test the disk image
         run: packaging/macos/smoke.sh jellyrust-*-aarch64.dmg smoke
