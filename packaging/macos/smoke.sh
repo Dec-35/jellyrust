@@ -93,6 +93,12 @@ if grep -E '\[(e|f)\]\[(uosc|cplayer|config)' "$out/mpv.log"; then
 fi
 codesign --verify --deep "$APP"
 
+echo "== video: a real window, the app's config"
+for i in 1 2 3 4 5; do
+  python3 packaging/macos/check-video.py "$PLAYER/mpv.app/Contents/MacOS/mpv" "$PLAYER/config" "$out"
+done
+codesign --verify --deep "$APP"
+
 echo "== the app starts"
 "$APP/Contents/MacOS/jellyrust" >"$out/app.log" 2>&1 &
 app_pid=$!
