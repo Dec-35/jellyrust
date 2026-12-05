@@ -98,12 +98,16 @@ build_freetype() {
   tar -xzf "$CACHE/libpng-$LIBPNG.tar.gz" -C "$work/libpng" --strip-components=1
   tar -xzf "$CACHE/brotli-$BROTLI.tar.gz" -C "$work/brotli" --strip-components=1
   cp "$work/libpng/scripts/pnglibconf.h.prebuilt" "$work/libpng/pnglibconf.h"
+  # libtool silently drops libraries given as full paths, so use -L/-l.
+  mkdir "$work/lib"
+  ln -s "$libs/libpng16.16.dylib" "$work/lib/libpng16.dylib"
+  ln -s "$libs/libbrotlidec.1.dylib" "$work/lib/libbrotlidec.dylib"
   (
     cd "$work/freetype"
     # ac_cv_header_hvf_Scaler_h=no: pretend the SDK has no HVF.
     MACOSX_DEPLOYMENT_TARGET=15.0 ac_cv_header_hvf_Scaler_h=no \
-      LIBPNG_CFLAGS="-I$work/libpng" LIBPNG_LIBS="$libs/libpng16.16.dylib" \
-      BROTLI_CFLAGS="-I$work/brotli/c/include" BROTLI_LIBS="$libs/libbrotlidec.1.dylib" \
+      LIBPNG_CFLAGS="-I$work/libpng" LIBPNG_LIBS="-L$work/lib -lpng16" \
+      BROTLI_CFLAGS="-I$work/brotli/c/include" BROTLI_LIBS="-L$work/lib -lbrotlidec" \
       ./configure --disable-static --enable-shared --with-zlib=yes --with-bzip2=yes \
       --with-png=yes --with-brotli=yes --with-harfbuzz=no
     make -j"$(sysctl -n hw.ncpu)"
