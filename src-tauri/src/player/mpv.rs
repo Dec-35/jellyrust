@@ -453,6 +453,7 @@ mod tests {
                 match events.recv().await.unwrap() {
                     PlayerEvent::FileLoaded => loaded = true,
                     PlayerEvent::EndFile { reason } => break reason,
+                    PlayerEvent::Exited => break "mpv exited".into(),
                     _ => {}
                 }
             }

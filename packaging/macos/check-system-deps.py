@@ -63,7 +63,8 @@ def sdk_exports(sdk):
     prefixes = {"objc-classes": ("_OBJC_CLASS_$_", "_OBJC_METACLASS_$_"), "objc-eh-types": ("_OBJC_EHTYPE_$_",),
                 "objc-ivars": ("_OBJC_IVAR_$_",)}
     keys = re.compile(r"(?<![\w-])(symbols|weak-symbols|thread-local-symbols|objc-classes|objc-eh-types|objc-ivars):\s*\[(.*?)\]", re.S)
-    for top in ("usr/lib", "System/Library"):
+    # Some frameworks (WebKit) are symlinks into System/Cryptexes.
+    for top in ("usr/lib", "System/Library", "System/Cryptexes"):
         for root, _, files in os.walk(os.path.join(sdk, top)):
             for file in files:
                 if not file.endswith(".tbd"):
