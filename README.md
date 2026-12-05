@@ -40,7 +40,7 @@ To install on another machine (e.g. Bazzite): `flatpak install --user jellyrust.
 packaging/macos/build.sh    # on a Mac: writes jellyrust-X.Y.Z-<aarch64|x86_64>.dmg
 ```
 
-Needs the Xcode command line tools, Rust, Node and pnpm. It builds for the Mac it runs on (macOS 15 or later), downloads the pinned player tools and compiles a small ffmpeg (cached in `packaging/macos/.cache/`). CI builds both Apple Silicon and Intel images on every pull request, downloadable from the run's artifacts.
+Needs the Xcode command line tools, Rust, Node and pnpm. It builds for the Mac it runs on (macOS 15 or later), downloads the pinned player tools and compiles a small ffmpeg (cached in `packaging/macos/.cache/`). CI builds the Apple Silicon image on every pull request, downloadable from the run's artifacts; releases don't include an Intel one yet.
 
 The app is ad-hoc signed, not notarized, so macOS blocks a downloaded copy the first time: open it once, then allow it in System Settings → Privacy & Security → Open Anyway (or run `xattr -dr com.apple.quarantine /Applications/JellyRust.app`). After an update, Keychain may ask again for access to the saved sign-in.
 
@@ -61,7 +61,7 @@ On macOS the caches are in `~/Library/Caches/fr.akelio.JellyRust/`, the token is
 
 ```sh
 packaging/release.sh 0.2.0   # bump versions, commit, tag v0.2.0
-git push --follow-tags       # CI builds the Flatpak and macOS images and publishes the GitHub release
+git push --follow-tags       # CI builds the Flatpak and macOS image and publishes the GitHub release
 ```
 
-Installed apps check the latest GitHub release shortly after startup (and from Settings → About). Accepting downloads the release's `.flatpak` and opens it in the system installer (KDE Discover / GNOME Software); restart JellyRust afterwards. On macOS it downloads and opens the `.dmg` for the Mac's processor. Manual install: `flatpak install --user jellyrust-X.Y.Z-x86_64.flatpak`, or drag the app from the `.dmg` into Applications. The check needs the repository to be public. Windows builds will use the same releases (an `.msi` / `-setup.exe` asset).
+Installed apps check the latest GitHub release shortly after startup (and from Settings → About). Accepting downloads the release's `.flatpak` and opens it in the system installer (KDE Discover / GNOME Software); restart JellyRust afterwards. On Apple Silicon Macs it downloads and opens the release's `.dmg`. Manual install: `flatpak install --user jellyrust-X.Y.Z-x86_64.flatpak`, or drag the app from the `.dmg` into Applications. The check needs the repository to be public. Windows builds will use the same releases (an `.msi` / `-setup.exe` asset).
