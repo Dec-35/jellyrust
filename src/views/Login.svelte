@@ -66,7 +66,7 @@
 
   {#if info}
     <footer class="dim small">
-      v{info.version} · {info.flatpak ? "Flatpak" : "host build"} ·
+      v{info.version} · {info.flatpak ? "Flatpak" : info.macApp ? "macOS app" : "host build"} ·
       {#if info.player.version}{info.player.version}{:else}<span class="error">mpv unavailable: {info.player.error}</span>{/if}
     </footer>
   {/if}

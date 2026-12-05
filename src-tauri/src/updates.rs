@@ -1,7 +1,8 @@
 //! Update check against the project's GitHub releases. The app downloads the
 //! release file for its platform and hands it to the system installer
-//! (KDE Discover / GNOME Software for the Flatpak, later the Windows
-//! installer), so it needs no permission to modify itself.
+//! (KDE Discover / GNOME Software for the Flatpak, Finder for the macOS disk
+//! image, later the Windows installer), so it needs no permission to modify
+//! itself.
 
 use std::path::PathBuf;
 
@@ -64,6 +65,8 @@ fn asset_for_platform(assets: &[GhAsset]) -> Option<&GhAsset> {
         let n = name.to_ascii_lowercase();
         if cfg!(windows) {
             (n.ends_with(".msi") || n.ends_with("-setup.exe")) && (n.contains("x64") || n.contains(arch))
+        } else if platform::mac_resources().is_some() {
+            n.ends_with(".dmg") && n.contains(arch)
         } else if platform::is_flatpak() {
             n.ends_with(".flatpak") && n.contains(arch)
         } else {
@@ -142,7 +145,10 @@ fn open_installer(path: &std::path::Path) -> Result<()> {
     #[cfg(windows)]
     let cmd = std::process::Command::new("explorer").arg(path).spawn();
     // Inside Flatpak, xdg-open goes through the OpenURI portal.
-    #[cfg(not(windows))]
+    // Mounts the disk image; the user drags the new app into Applications.
+    #[cfg(target_os = "macos")]
+    let cmd = std::process::Command::new("open").arg(path).spawn();
+    #[cfg(not(any(windows, target_os = "macos")))]
     let cmd = std::process::Command::new("xdg-open").arg(path).spawn();
     cmd.map(|_| ()).map_err(|e| AppError::Other(format!("cannot open the installer: {e}")))
 }

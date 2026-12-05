@@ -14,10 +14,18 @@
       <div class="text">
         {#if update.phase === "opened"}
           <strong>Install JellyRust {update.info.version}</strong>
-          <p class="dim small">
-            Confirm in your software center, then restart JellyRust. If nothing opened, run:
-          </p>
-          <code>flatpak install --user {update.path}</code>
+          {#if update.path.endsWith(".dmg")}
+            <p class="dim small">
+              Quit JellyRust, then drag the new one into Applications, replacing this one. If nothing opened,
+              open:
+            </p>
+            <code>{update.path}</code>
+          {:else}
+            <p class="dim small">
+              Confirm in your software center, then restart JellyRust. If nothing opened, run:
+            </p>
+            <code>flatpak install --user {update.path}</code>
+          {/if}
         {:else if update.phase === "error"}
           <strong>Update failed</strong>
           <p class="dim small">{update.error}</p>

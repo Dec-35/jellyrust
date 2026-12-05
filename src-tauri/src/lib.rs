@@ -33,18 +33,23 @@ use crate::player::Player;
 use crate::player::mpv::MpvPlayer;
 use crate::state::AppState;
 
+/// Bring the (possibly hidden) window back and keep the app running.
+fn show_main_window(app: &tauri::AppHandle) {
+    app.state::<AppState>().quit_when_idle.store(false, SeqCst);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         // A second launch focuses the existing (possibly hidden) window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            app.state::<AppState>().quit_when_idle.store(false, SeqCst);
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            show_main_window(app);
         }))
         .setup(|app| {
             let config_dir = config::shared_dir(
@@ -173,6 +178,18 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            match _event {
+                // Dock icon clicked while hidden to finish playback.
+                tauri::RunEvent::Reopen { .. } => show_main_window(_app),
+                // Cmd+Q skips the window's close handler: don't leave mpv behind.
+                tauri::RunEvent::Exit => {
+                    let _ = tauri::async_runtime::block_on(_app.state::<AppState>().player.stop());
+                }
+                _ => {}
+            }
+        });
 }
