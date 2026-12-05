@@ -11,5 +11,10 @@ vite.config.ts.timestamp-*
 /packaging/linux/repo/
 *.flatpak
 
+# macOS build downloads and disk images
+/packaging/macos/.cache/
+*.dmg
+/smoke/
+
 # IDE
 .idea/

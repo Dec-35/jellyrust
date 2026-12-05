@@ -83,5 +83,6 @@ modules:
           - .flatpak-builder
           - packaging/linux/build-dir
           - packaging/linux/repo
+          - packaging/macos/.cache
           - .git
           - .idea

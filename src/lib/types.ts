@@ -118,6 +118,7 @@ export interface PlayerInfo {
 export interface AppInfo {
   version: string;
   flatpak: boolean;
+  macApp: boolean;
   tv: boolean;
   player: PlayerInfo;
 }

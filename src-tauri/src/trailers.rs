@@ -20,8 +20,13 @@ const PARALLEL: usize = 2;
 const TIMEOUT: Duration = Duration::from_secs(180);
 /// Cache size cap; the least recently watched trailers go first.
 const CACHE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
-/// VP9/AV1 + Opus up to 1080p (merged to WebM), else H.264 + AAC (MP4).
-const FORMAT: &str = "bv*[height<=1080][vcodec^=vp09]+ba[acodec=opus]/bv*[height<=1080]+ba/b[height<=1080]/b";
+/// Up to 1080p: VP9 + Opus first (merged to WebM), else whatever is best.
+/// macOS prefers H.264 + AAC: WebKit there plays it on every Mac.
+const FORMAT: &str = if cfg!(target_os = "macos") {
+    "bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<=1080]+ba/b[height<=1080]/b"
+} else {
+    "bv*[height<=1080][vcodec^=vp09]+ba[acodec=opus]/bv*[height<=1080]+ba/b[height<=1080]/b"
+};
 const EXTENSIONS: [&str; 2] = ["webm", "mp4"];
 
 pub struct Trailers {
@@ -92,7 +97,11 @@ impl Trailers {
     async fn download(&self, item_id: &str, url: &str) -> Result<PathBuf> {
         let tmp = self.dir.join("partial");
         tokio::fs::create_dir_all(&tmp).await?;
-        let out = Command::new(platform::ytdlp_binary())
+        let mut cmd = Command::new(platform::ytdlp_binary());
+        if let Some(path) = platform::ytdlp_path_env() {
+            cmd.env("PATH", path);
+        }
+        let out = cmd
             .args(["--no-config", "--no-playlist", "--quiet", "--no-warnings", "--no-progress"])
             .args(["--format", FORMAT, "--merge-output-format", "webm/mp4", "--max-filesize", "300M"])
             .args(["--print", "after_move:filepath", "--paths"])

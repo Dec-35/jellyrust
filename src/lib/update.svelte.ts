@@ -1,6 +1,7 @@
 // App updates from GitHub releases: checked shortly after startup and from
 // Settings. Installing downloads the release file and opens it with the
-// system installer (Discover / GNOME Software), then the app is restarted.
+// system installer (Discover / GNOME Software, or Finder for the macOS disk
+// image), then the app is restarted.
 import { listen } from "@tauri-apps/api/event";
 import { api, errorText } from "./api";
 import type { UpdateInfo } from "./types";

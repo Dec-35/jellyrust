@@ -1,6 +1,6 @@
 //! Tokens and API keys live in the OS keyring (Secret Service on Linux,
 //! reached through the `org.freedesktop.secrets` D-Bus name in the sandbox;
-//! Credential Manager on Windows). Never in plaintext config.
+//! Keychain on macOS; Credential Manager on Windows). Never in plaintext config.
 
 use keyring::Entry;
 
@@ -65,4 +65,21 @@ pub async fn set_api_key(account: &str, key: Option<&str>) -> Result<()> {
 
 pub async fn get_api_key(account: &str) -> Result<Option<String>> {
     get(account.into()).await
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    /// Writes to the real Keychain, so only run on demand (macOS CI does).
+    #[tokio::test]
+    #[ignore]
+    async fn keychain_round_trip() {
+        let account = format!("test:{}", std::process::id());
+        set_api_key(&account, Some("secret")).await.unwrap();
+        // A fresh lookup: the mock store keyring falls back to would forget it.
+        assert_eq!(get_api_key(&account).await.unwrap().as_deref(), Some("secret"));
+        set_api_key(&account, None).await.unwrap();
+        assert_eq!(get_api_key(&account).await.unwrap(), None);
+    }
 }

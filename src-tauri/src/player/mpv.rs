@@ -96,6 +96,7 @@ impl MpvPlayer {
         let _ = std::fs::remove_file(&endpoint);
 
         let child = Command::new(platform::mpv_binary())
+            .args(platform::mpv_extra_args())
             // Stay open between files (autoplay reuses the window);
             // playback.rs closes the player when nothing follows.
             .arg("--idle=yes")
@@ -418,6 +419,50 @@ mod tests {
         assert_eq!(skip.lines().count(), 5);
         assert!(skip.contains("Skip intro") && !skip.contains("\\clip("));
         assert_eq!(ev(none, &mut last), None);
+    }
+
+    /// Spawn the real mpv (`JELLYRUST_MPV` or PATH), play a file and stop.
+    /// Opens a window, so only run on demand (macOS CI does).
+    #[tokio::test]
+    #[ignore]
+    async fn drives_real_mpv() {
+        let media = std::env::temp_dir().join(format!("jr-silence-{}.wav", std::process::id()));
+        // 2 s of 8 kHz mono 8-bit silence.
+        let mut wav = b"RIFF\xa4\x3e\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x80\x3e\0\0".to_vec();
+        wav.resize(wav.len() + 16_000, 128);
+        std::fs::write(&media, wav).unwrap();
+
+        let player = MpvPlayer::new();
+        let mut events = player.subscribe();
+        player
+            .play(PlayRequest {
+                url: media.display().to_string(),
+                http_headers: Vec::new(),
+                title: "test".into(),
+                start_seconds: None,
+                audio: crate::player::Track::Auto,
+                subtitle: crate::player::Track::Off,
+                sub_files: Vec::new(),
+                options: Vec::new(),
+            })
+            .await
+            .unwrap();
+        let mut loaded = false;
+        let end = tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                match events.recv().await.unwrap() {
+                    PlayerEvent::FileLoaded => loaded = true,
+                    PlayerEvent::EndFile { reason } => break reason,
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("playback did not finish");
+        player.stop().await.unwrap();
+        std::fs::remove_file(media).unwrap();
+        assert!(loaded);
+        assert_eq!(end, "eof");
     }
 
     /// `JELLYRUST_DUMP_ASS=/path cargo test dump_up_next_card -- --ignored`

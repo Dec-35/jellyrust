@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Bump the app version everywhere, commit and tag. Then publish with:
 #   git push --follow-tags
-# CI builds the Flatpak for the tag and attaches it to a GitHub release,
-# which installed apps offer as an update.
+# CI builds the Flatpak and the macOS disk images for the tag and attaches
+# them to a GitHub release, which installed apps offer as an update.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

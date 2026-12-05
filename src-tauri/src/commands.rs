@@ -18,6 +18,8 @@ use crate::{playback, platform, secrets};
 pub struct AppInfo {
     version: &'static str,
     flatpak: bool,
+    /// Running from the macOS app bundle.
+    mac_app: bool,
     /// Couch/TV mode: fullscreen, larger UI, controller-first (`--tv` or `JELLYRUST_TV=1`).
     tv: bool,
     player: PlayerInfo,
@@ -193,7 +195,7 @@ pub struct UpdateArg {
 
 #[tauri::command]
 pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo> {
-    Ok(AppInfo { version: env!("CARGO_PKG_VERSION"), flatpak: platform::is_flatpak(), tv: tv_mode_requested(), player: state.player.info().await })
+    Ok(AppInfo { version: env!("CARGO_PKG_VERSION"), flatpak: platform::is_flatpak(), mac_app: platform::mac_resources().is_some(), tv: tv_mode_requested(), player: state.player.info().await })
 }
 
 #[tauri::command]
