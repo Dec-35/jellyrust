@@ -302,6 +302,15 @@ pub async fn get_item(state: State<'_, AppState>, item_id: String) -> Result<Bas
     state.client().await?.item(&item_id).await
 }
 
+/// Jellyfin index of the audio stream in the language last chosen for this
+/// item's show (or movie), for the details page to preselect.
+#[tauri::command]
+pub async fn saved_audio_stream(state: State<'_, AppState>, item_id: String) -> Result<Option<i32>> {
+    let item = state.client().await?.item(&item_id).await?;
+    let language = state.config.lock().await.audio_languages.get(&subtitles::delay_key(&item)).cloned();
+    Ok(item.media_sources.first().zip(language).and_then(|(source, language)| playback::audio_stream_in(source, &language)))
+}
+
 #[tauri::command]
 pub async fn get_seasons(state: State<'_, AppState>, series_id: String) -> Result<Vec<BaseItem>> {
     state.client().await?.seasons(&series_id).await

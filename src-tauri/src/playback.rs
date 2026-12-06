@@ -40,17 +40,87 @@ pub struct TrackPlan {
     pub external_subs: Vec<(i32, String)>,
 }
 
+/// ISO 639-1 (two letters, what mpv reports for many files) → 639-2/B (three,
+/// what Jellyfin reports).
+const TWO_TO_THREE: [(&str, &str); 184] = [
+    ("aa", "aar"), ("ab", "abk"), ("ae", "ave"), ("af", "afr"), ("ak", "aka"), ("am", "amh"),
+    ("an", "arg"), ("ar", "ara"), ("as", "asm"), ("av", "ava"), ("ay", "aym"), ("az", "aze"),
+    ("ba", "bak"), ("be", "bel"), ("bg", "bul"), ("bh", "bih"), ("bi", "bis"), ("bm", "bam"),
+    ("bn", "ben"), ("bo", "tib"), ("br", "bre"), ("bs", "bos"), ("ca", "cat"), ("ce", "che"),
+    ("ch", "cha"), ("co", "cos"), ("cr", "cre"), ("cs", "cze"), ("cu", "chu"), ("cv", "chv"),
+    ("cy", "wel"), ("da", "dan"), ("de", "ger"), ("dv", "div"), ("dz", "dzo"), ("ee", "ewe"),
+    ("el", "gre"), ("en", "eng"), ("eo", "epo"), ("es", "spa"), ("et", "est"), ("eu", "baq"),
+    ("fa", "per"), ("ff", "ful"), ("fi", "fin"), ("fj", "fij"), ("fo", "fao"), ("fr", "fre"),
+    ("fy", "fry"), ("ga", "gle"), ("gd", "gla"), ("gl", "glg"), ("gn", "grn"), ("gu", "guj"),
+    ("gv", "glv"), ("ha", "hau"), ("he", "heb"), ("hi", "hin"), ("ho", "hmo"), ("hr", "hrv"),
+    ("ht", "hat"), ("hu", "hun"), ("hy", "arm"), ("hz", "her"), ("ia", "ina"), ("id", "ind"),
+    ("ie", "ile"), ("ig", "ibo"), ("ii", "iii"), ("ik", "ipk"), ("io", "ido"), ("is", "ice"),
+    ("it", "ita"), ("iu", "iku"), ("ja", "jpn"), ("jv", "jav"), ("ka", "geo"), ("kg", "kon"),
+    ("ki", "kik"), ("kj", "kua"), ("kk", "kaz"), ("kl", "kal"), ("km", "khm"), ("kn", "kan"),
+    ("ko", "kor"), ("kr", "kau"), ("ks", "kas"), ("ku", "kur"), ("kv", "kom"), ("kw", "cor"),
+    ("ky", "kir"), ("la", "lat"), ("lb", "ltz"), ("lg", "lug"), ("li", "lim"), ("ln", "lin"),
+    ("lo", "lao"), ("lt", "lit"), ("lu", "lub"), ("lv", "lav"), ("mg", "mlg"), ("mh", "mah"),
+    ("mi", "mao"), ("mk", "mac"), ("ml", "mal"), ("mn", "mon"), ("mr", "mar"), ("ms", "may"),
+    ("mt", "mlt"), ("my", "bur"), ("na", "nau"), ("nb", "nob"), ("nd", "nde"), ("ne", "nep"),
+    ("ng", "ndo"), ("nl", "dut"), ("nn", "nno"), ("no", "nor"), ("nr", "nbl"), ("nv", "nav"),
+    ("ny", "nya"), ("oc", "oci"), ("oj", "oji"), ("om", "orm"), ("or", "ori"), ("os", "oss"),
+    ("pa", "pan"), ("pi", "pli"), ("pl", "pol"), ("ps", "pus"), ("pt", "por"), ("qu", "que"),
+    ("rm", "roh"), ("rn", "run"), ("ro", "rum"), ("ru", "rus"), ("rw", "kin"), ("sa", "san"),
+    ("sc", "srd"), ("sd", "snd"), ("se", "sme"), ("sg", "sag"), ("si", "sin"), ("sk", "slo"),
+    ("sl", "slv"), ("sm", "smo"), ("sn", "sna"), ("so", "som"), ("sq", "alb"), ("sr", "srp"),
+    ("ss", "ssw"), ("st", "sot"), ("su", "sun"), ("sv", "swe"), ("sw", "swa"), ("ta", "tam"),
+    ("te", "tel"), ("tg", "tgk"), ("th", "tha"), ("ti", "tir"), ("tk", "tuk"), ("tl", "tgl"),
+    ("tn", "tsn"), ("to", "ton"), ("tr", "tur"), ("ts", "tso"), ("tt", "tat"), ("tw", "twi"),
+    ("ty", "tah"), ("ug", "uig"), ("uk", "ukr"), ("ur", "urd"), ("uz", "uzb"), ("ve", "ven"),
+    ("vi", "vie"), ("vo", "vol"), ("wa", "wln"), ("wo", "wol"), ("xh", "xho"), ("yi", "yid"),
+    ("yo", "yor"), ("za", "zha"), ("zh", "chi"), ("zu", "zul"),
+];
+
+/// ISO 639-2/T → /B, the other spelling a file may use.
+const TERMINOLOGIC: [(&str, &str); 20] = [
+    ("deu", "ger"), ("fra", "fre"), ("zho", "chi"), ("ces", "cze"), ("nld", "dut"), ("ell", "gre"),
+    ("isl", "ice"), ("mkd", "mac"), ("msa", "may"), ("fas", "per"), ("ron", "rum"), ("slk", "slo"),
+    ("bod", "tib"), ("cym", "wel"), ("hye", "arm"), ("eus", "baq"), ("mya", "bur"), ("kat", "geo"),
+    ("sqi", "alb"), ("mri", "mao"),
+];
+
+/// A language tag as one comparable code (lowercase, ISO 639-2/B), so "ja",
+/// "jpn", "ja-JP", and "deu"/"ger" all match their equivalents. `None` for no
+/// usable language ("und", empty).
+pub fn canonical_language(tag: &str) -> Option<String> {
+    let tag = tag.trim().to_ascii_lowercase();
+    // Drop a region or script ("pt-BR", "zh_Hant").
+    let code = tag.split(['-', '_']).next().unwrap_or_default();
+    if code.is_empty() || matches!(code, "und" | "unk" | "zxx" | "mul") {
+        return None;
+    }
+    let code = TWO_TO_THREE.iter().find(|(two, _)| *two == code).map_or(code, |(_, three)| *three);
+    let code = TERMINOLOGIC.iter().find(|(t, _)| *t == code).map_or(code, |(_, b)| *b);
+    Some(code.to_owned())
+}
+
+/// Jellyfin index of the first embedded audio stream in `language`.
+pub fn audio_stream_in(source: &MediaSource, language: &str) -> Option<i32> {
+    let want = canonical_language(language)?;
+    let mut audio: Vec<_> = source.media_streams.iter().filter(|s| s.stream_type == "Audio" && !s.is_external).collect();
+    audio.sort_by_key(|s| s.index);
+    audio.iter().find(|s| s.language.as_deref().and_then(canonical_language).as_deref() == Some(&want)).map(|s| s.index)
+}
+
 /// Map Jellyfin stream indices to mpv track ids. mpv numbers embedded tracks
 /// per type in container order (the order of Jellyfin's indices), and
-/// numbers `sub-files` after the embedded subtitles.
-pub fn plan_tracks(source: &MediaSource, opts: PlayOptions) -> TrackPlan {
+/// numbers `sub-files` after the embedded subtitles. The audio track is, in
+/// order: the explicit choice, the first track in `language` (what the user
+/// last picked for this show), the server's default.
+pub fn plan_tracks(source: &MediaSource, opts: PlayOptions, language: Option<&str>) -> TrackPlan {
     let mut streams: Vec<_> = source.media_streams.iter().collect();
     streams.sort_by_key(|s| s.index);
     let audio: Vec<_> = streams.iter().filter(|s| s.stream_type == "Audio" && !s.is_external).collect();
     let subs_embedded: Vec<_> = streams.iter().filter(|s| s.stream_type == "Subtitle" && !s.is_external).collect();
     let subs_external: Vec<_> = streams.iter().filter(|s| s.stream_type == "Subtitle" && s.is_external).collect();
 
-    let audio_track = match opts.audio_index.or(source.default_audio_stream_index) {
+    let in_language = language.and_then(|l| audio_stream_in(source, l));
+    let audio_track = match opts.audio_index.or(in_language).or(source.default_audio_stream_index) {
         Some(i) => audio.iter().position(|s| s.index == i).map_or(Track::Auto, |p| Track::Id(p as i64 + 1)),
         None => Track::Auto,
     };
@@ -126,7 +196,15 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         .filter(|s| *s > MIN_RESUME_SECONDS);
     let source = item.media_sources.first().cloned().unwrap_or_default();
     let media_source_id = if source.id.is_empty() { item.id.clone() } else { source.id.clone() };
-    let plan = plan_tracks(&source, opts);
+    let key = subtitles::delay_key(&item);
+    let saved_language = state.config.lock().await.audio_languages.get(&key).cloned();
+    let plan = plan_tracks(&source, opts, saved_language.as_deref());
+    // Picking a track on the details page is a choice for the whole show too.
+    if let Some(chosen) = opts.audio_index.and_then(|i| source.media_streams.iter().find(|s| s.index == i && s.stream_type == "Audio")) {
+        if let Some(lang) = chosen.language.as_deref().and_then(canonical_language) {
+            save_audio_language(&state, &key, &lang).await;
+        }
+    }
     let sub_files = plan
         .external_subs
         .iter()
@@ -316,6 +394,21 @@ async fn save_delay(state: &AppState, key: &str, seconds: f64) {
     }
 }
 
+async fn save_audio_language(state: &AppState, key: &str, language: &str) {
+    let mut cfg = state.config.lock().await;
+    if cfg.audio_languages.get(key).map(String::as_str) == Some(language) {
+        return;
+    }
+    cfg.audio_languages.insert(key.to_owned(), language.to_owned());
+    if let Err(e) = cfg.save(&state.config_dir) {
+        eprintln!("[playback] saving audio language failed: {e}");
+    }
+}
+
+/// Track changes this soon after the file loads are the player's own
+/// selection, not the user's.
+const AUDIO_SETTLE: Duration = Duration::from_secs(2);
+
 #[derive(PartialEq)]
 enum Outcome {
     /// User stopped / replaced / closed the player.
@@ -359,6 +452,9 @@ async fn report<R: Runtime>(
     let mut load_failed = false;
     // Subtitle track codec; may change before FileLoaded.
     let mut sub_codec: Option<String> = None;
+    // Language of the audio track playing, and when our file loaded.
+    let mut audio_lang: Option<String> = None;
+    let mut loaded_at = Instant::now();
     let mut now = NowPlaying {
         session: r.play_session_id.clone(),
         title: title_of(&item),
@@ -403,6 +499,7 @@ async fn report<R: Runtime>(
                     // Events before our file is loaded belong to the previous file.
                     PlayerEvent::FileLoaded if !loaded => {
                         loaded = true;
+                        loaded_at = Instant::now();
                         state.playing.fetch_add(1, SeqCst);
                         // Per-title delay, set now that the previous file's
                         // reporter has finished (it would save it as its own).
@@ -474,6 +571,17 @@ async fn report<R: Runtime>(
                             save_delay(&state, &now.delay_key, d).await;
                             publish_now_playing(&app, Some(now.clone())).await;
                         }
+                    }
+                    // The user switched audio track in the player: remember the
+                    // language for this show's next episodes.
+                    PlayerEvent::AudioLang(l) => {
+                        let l = l.as_deref().and_then(canonical_language);
+                        if loaded && l != audio_lang && loaded_at.elapsed() >= AUDIO_SETTLE {
+                            if let Some(lang) = l.as_deref() {
+                                save_audio_language(&state, &now.delay_key, lang).await;
+                            }
+                        }
+                        audio_lang = l;
                     }
                     PlayerEvent::SubCodec(c) => {
                         sub_codec = c;
@@ -714,7 +822,7 @@ mod tests {
 
     #[test]
     fn uses_server_defaults() {
-        let p = plan_tracks(&source(), PlayOptions::default());
+        let p = plan_tracks(&source(), PlayOptions::default(), None);
         assert_eq!(p.audio, Track::Id(2));
         assert_eq!(p.subtitle, Track::Off);
         assert_eq!(p.external_subs, vec![(5, "subrip".to_string())]);
@@ -722,12 +830,41 @@ mod tests {
 
     #[test]
     fn maps_explicit_choices_to_mpv_ids() {
-        let embedded = plan_tracks(&source(), PlayOptions { audio_index: Some(1), subtitle_index: Some(4) });
+        let embedded = plan_tracks(&source(), PlayOptions { audio_index: Some(1), subtitle_index: Some(4) }, None);
         assert_eq!((embedded.audio, embedded.subtitle), (Track::Id(1), Track::Id(2)));
         // External subs come after the 2 embedded ones.
-        let external = plan_tracks(&source(), PlayOptions { audio_index: None, subtitle_index: Some(5) });
+        let external = plan_tracks(&source(), PlayOptions { audio_index: None, subtitle_index: Some(5) }, None);
         assert_eq!(external.subtitle, Track::Id(3));
-        let unknown = plan_tracks(&source(), PlayOptions { audio_index: Some(9), subtitle_index: Some(9) });
+        let unknown = plan_tracks(&source(), PlayOptions { audio_index: Some(9), subtitle_index: Some(9) }, None);
         assert_eq!((unknown.audio, unknown.subtitle), (Track::Auto, Track::Auto));
+    }
+
+    #[test]
+    fn starts_in_the_saved_language() {
+        let mut src = source();
+        for (i, lang) in [(1, "eng"), (2, "jpn")] {
+            src.media_streams.iter_mut().find(|s| s.index == i).unwrap().language = Some(lang.into());
+        }
+        src.default_audio_stream_index = Some(1); // the server prefers English
+        // The saved language beats the server default (even as mpv's "ja")...
+        assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("ja")).audio, Track::Id(2));
+        assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("jpn")).audio, Track::Id(2));
+        // ...an explicit choice beats both...
+        let explicit = PlayOptions { audio_index: Some(1), subtitle_index: None };
+        assert_eq!(plan_tracks(&src, explicit, Some("jpn")).audio, Track::Id(1));
+        // ...and a language this file lacks falls back to the default.
+        assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("fre")).audio, Track::Id(1));
+    }
+
+    #[test]
+    fn languages_compare_across_spellings() {
+        assert_eq!(canonical_language("DEU"), canonical_language("ger"));
+        // mpv says "ja" where Jellyfin says "jpn".
+        assert_eq!(canonical_language("ja"), canonical_language("jpn"));
+        assert_eq!(canonical_language("pt-BR"), Some("por".into()));
+        assert_eq!(canonical_language("zh_Hant"), canonical_language("zho"));
+        assert_eq!(canonical_language(" jpn "), Some("jpn".into()));
+        assert_eq!(canonical_language("und"), None);
+        assert_eq!(canonical_language(""), None);
     }
 }

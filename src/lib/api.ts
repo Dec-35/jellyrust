@@ -38,6 +38,8 @@ export const api = {
     invoke<ItemsPage>("get_library_items", { parentId, startIndex, limit }),
   home: () => invoke<Home>("get_home"),
   item: (itemId: string) => invoke<BaseItem>("get_item", { itemId }),
+  /** Audio stream in the language last chosen for this show (or movie). */
+  savedAudioStream: (itemId: string) => invoke<number | null>("saved_audio_stream", { itemId }),
   seasons: (seriesId: string) => invoke<BaseItem[]>("get_seasons", { seriesId }),
   episodes: (seriesId: string, seasonId: string) => invoke<BaseItem[]>("get_episodes", { seriesId, seasonId }),
   seriesNextUp: (seriesId: string) => invoke<BaseItem | null>("get_series_next_up", { seriesId }),

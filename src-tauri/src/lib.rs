@@ -129,6 +129,7 @@ pub fn run() {
             commands::get_home,
             commands::get_item,
             commands::get_seasons,
+            commands::saved_audio_stream,
             commands::get_episodes,
             commands::get_series_next_up,
             commands::get_similar,

@@ -20,8 +20,9 @@
     onopentmdb: (item: TmdbItem) => void;
   } = $props();
 
-  // Track choice (Jellyfin stream indices); initialised from the server's
-  // defaults, which follow the user's language preferences.
+  // Track choice (Jellyfin stream indices); initialised from the language last
+  // chosen for this show, else the server's defaults (the user's language
+  // preferences there).
   let audioIndex = $state<number | undefined>();
   let subtitleIndex = $state<number | undefined>();
 
@@ -61,6 +62,11 @@
         const src = it.mediaSources[0];
         audioIndex = src?.defaultAudioStreamIndex ?? undefined;
         subtitleIndex = src?.defaultSubtitleStreamIndex ?? -1;
+        // The language last picked for this show wins over the server's default.
+        api.savedAudioStream(itemId).then(
+          (i) => current === itemId && i != null && (audioIndex = i),
+          () => {},
+        );
       }
       if (!soft) {
         api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});

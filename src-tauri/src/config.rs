@@ -90,6 +90,10 @@ pub struct Config {
     pub subtitle_styles: HashMap<String, SubtitleStyle>,
     /// Subtitle delay in seconds per title (see `subtitles::delay_key`).
     pub subtitle_delays: HashMap<String, f64>,
+    /// Audio language the user last chose, per series / movie (same key as
+    /// the delay): episodes of a show start in it, whatever the server's
+    /// default is.
+    pub audio_languages: HashMap<String, String>,
 }
 
 impl Config {

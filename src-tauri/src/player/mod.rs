@@ -72,6 +72,8 @@ pub enum PlayerEvent {
     SubDelay(f64),
     /// Codec of the subtitle track being shown (`None` = subtitles off).
     SubCodec(Option<String>),
+    /// Language tag of the audio track playing (`None` = unknown or none).
+    AudioLang(Option<String>),
 }
 
 /// Netflix-style buttons drawn in the player window (bottom right).

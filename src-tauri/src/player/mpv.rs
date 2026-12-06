@@ -73,6 +73,9 @@ impl MpvPlayer {
                         .collect(),
                 )),
                 "sub-delay" => Some(PlayerEvent::SubDelay(v.get("data")?.as_f64()?)),
+                "current-tracks/audio/lang" => {
+                    Some(PlayerEvent::AudioLang(v.get("data").and_then(Value::as_str).map(str::to_owned)))
+                }
                 "current-tracks/sub/codec" => {
                     Some(PlayerEvent::SubCodec(v.get("data").and_then(Value::as_str).map(str::to_owned)))
                 }
@@ -117,6 +120,7 @@ impl MpvPlayer {
         Self::command(&mut writer, json!(["observe_property", 4, "chapter-list"])).await?;
         Self::command(&mut writer, json!(["observe_property", 5, "sub-delay"])).await?;
         Self::command(&mut writer, json!(["observe_property", 6, "current-tracks/sub/codec"])).await?;
+        Self::command(&mut writer, json!(["observe_property", 7, "current-tracks/audio/lang"])).await?;
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             let mut last_pos = f64::NEG_INFINITY;
@@ -404,6 +408,10 @@ mod tests {
         assert_eq!(ev(codec, &mut last), Some(PlayerEvent::SubCodec(Some("hdmv_pgs_subtitle".into()))));
         let off = r#"{"event":"property-change","id":6,"name":"current-tracks/sub/codec"}"#;
         assert_eq!(ev(off, &mut last), Some(PlayerEvent::SubCodec(None)));
+        let lang = r#"{"event":"property-change","id":7,"name":"current-tracks/audio/lang","data":"jpn"}"#;
+        assert_eq!(ev(lang, &mut last), Some(PlayerEvent::AudioLang(Some("jpn".into()))));
+        let no_lang = r#"{"event":"property-change","id":7,"name":"current-tracks/audio/lang"}"#;
+        assert_eq!(ev(no_lang, &mut last), Some(PlayerEvent::AudioLang(None)));
         let click = r#"{"event":"client-message","args":["jellyrust-click","1700","850"]}"#;
         assert_eq!(ev(click, &mut last), Some(PlayerEvent::Click(1700.0, 850.0)));
         let (bx, by, bw, bh) = button_rect(1920.0, 1080.0);
