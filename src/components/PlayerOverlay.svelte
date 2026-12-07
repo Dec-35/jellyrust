@@ -525,20 +525,23 @@
     pointer-events: none;
     color: var(--text);
   }
-  /* Big pause sign over the still picture: a white disc and the sign on
-     it, each 40% see-through, so the sign reads a little stronger where
-     the two overlap. Each has its own alpha (not a group opacity), which
-     is what keeps that layering. */
+  /* Big pause sign over the still picture: a light disc and a nearly
+     opaque sign with a soft dark shadow, so it stands out on bright frames
+     as well as dark ones. (No backdrop blur: the video is drawn below the
+     page, out of its reach.) */
   .paused {
     display: grid;
     place-items: center;
     width: 136px;
     height: 136px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 60%, transparent);
-    color: color-mix(in srgb, var(--text) 60%, transparent);
+    background: color-mix(in srgb, var(--text) 18%, transparent);
+    color: var(--text);
     box-shadow: var(--shadow-2);
     animation: appear var(--t-fast) ease-out;
+  }
+  .paused :global(svg) {
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5)) drop-shadow(0 2px 10px rgb(0 0 0 / 0.35));
   }
   @keyframes appear {
     from {
