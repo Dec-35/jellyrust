@@ -73,8 +73,10 @@
   }
 
   function onwheel(e: WheelEvent) {
-    e.preventDefault();
     wake();
+    // Menus scroll; elsewhere the wheel sets the volume.
+    if (e.target instanceof Element && e.target.closest(".player-menu")) return;
+    e.preventDefault();
     if (e.deltaY) mpv("add", "volume", e.deltaY < 0 ? 5 : -5);
   }
 
