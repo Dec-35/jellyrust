@@ -186,8 +186,25 @@ pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Res
         return Ok(None);
     }
     let item = state.client().await?.item(&item_id).await?;
-    let urls: Vec<String> = item.remote_trailers.into_iter().map(|t| t.url).collect();
-    let path = state.trailers.get(&item.id, &urls).await?;
+    // TMDB's trailers first when there's a key: its list says each video's
+    // resolution (best first), where Jellyfin's single link is often a
+    // low-resolution upload. Jellyfin's links stay as the fallback.
+    let mut urls = Vec::new();
+    let media_type = match item.item_type.as_str() {
+        "Movie" => Some("movie"),
+        "Series" => Some("tv"),
+        _ => None,
+    };
+    let tmdb_id = item.provider_ids.get("Tmdb").and_then(|v| v.parse::<u64>().ok());
+    if let (Some(media_type), Some(tmdb_id)) = (media_type, tmdb_id)
+        && let Some(tmdb) = crate::discover::tmdb_client(&state).await
+        && let Ok(details) = tmdb.details(media_type, tmdb_id).await
+    {
+        urls = details.trailers;
+    }
+    urls.extend(item.remote_trailers.into_iter().map(|t| t.url));
+    // "lib-": trailers cached under the bare id came from Jellyfin's link only.
+    let path = state.trailers.get(&format!("lib-{}", item.id), &urls).await?;
     Ok(path.map(|p| p.display().to_string()))
 }
 

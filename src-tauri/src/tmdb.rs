@@ -182,11 +182,12 @@ fn parse_details(media_type: &str, v: &serde_json::Value) -> Option<TmdbDetails>
         .and_then(Value::as_array)
         .map(|a| a.iter().filter(|x| x.get("site").and_then(Value::as_str) == Some("YouTube")).collect())
         .unwrap_or_default();
-    // Official trailers first, then teasers.
+    // Official trailers first, then teasers; the sharpest first within each.
     let rank = |x: &&Value| {
         let kind = x.get("type").and_then(Value::as_str).unwrap_or("");
         let official = x.get("official").and_then(Value::as_bool).unwrap_or(false);
-        (if kind == "Trailer" { 0 } else if kind == "Teaser" { 1 } else { 2 }) * 2 + usize::from(!official)
+        let size = x.get("size").and_then(Value::as_u64).unwrap_or(0);
+        ((if kind == "Trailer" { 0 } else if kind == "Teaser" { 1 } else { 2 }) * 2 + usize::from(!official), std::cmp::Reverse(size))
     };
     videos.sort_by_key(rank);
     let page = v.get("recommendations").cloned().and_then(|r| serde_json::from_value::<Page>(r).ok());
@@ -395,14 +396,16 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(r#"{"id":7,"name":"Show","first_air_date":"2020-01-01",
           "episode_run_time":[42],"genres":[{"name":"Drama"}],"backdrop_path":"/bd.jpg",
           "videos":{"results":[{"site":"YouTube","type":"Teaser","key":"tease1","official":true},
-                               {"site":"YouTube","type":"Trailer","key":"trail1","official":true},
+                               {"site":"YouTube","type":"Trailer","key":"trail0","official":true,"size":360},
+                               {"site":"YouTube","type":"Trailer","key":"trail1","official":true,"size":1080},
                                {"site":"Vimeo","type":"Trailer","key":"x"}]},
           "external_ids":{"tvdb_id":1234},"seasons":[{"season_number":1,"name":"Season 1","episode_count":8}],
           "recommendations":{"results":[{"id":9,"media_type":"tv","name":"Other","poster_path":"/p.jpg"}]}}"#).unwrap();
         let d = parse_details("tv", &v).unwrap();
         assert_eq!((d.title.as_str(), d.year, d.runtime_minutes, d.tvdb_id), ("Show", Some(2020), Some(42), Some(1234)));
         assert_eq!(d.trailers[0], "https://www.youtube.com/watch?v=trail1");
-        assert_eq!(d.trailers.len(), 2);
+        assert_eq!(d.trailers[1], "https://www.youtube.com/watch?v=trail0");
+        assert_eq!(d.trailers.len(), 3);
         assert_eq!((d.seasons.len(), d.recommendations.len()), (1, 1));
     }
 

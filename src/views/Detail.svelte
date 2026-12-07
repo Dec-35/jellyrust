@@ -170,7 +170,7 @@
   {@const logo = logoImage(item, 600)}
   <section class="hero">
     {#if backdrop}<img class="bg" class:faded={trailerShowing} src={backdrop} alt="" />{/if}
-    {#if item.remoteTrailers?.length && (item.type === "Movie" || item.type === "Series")}
+    {#if (item.remoteTrailers?.length || item.providerIds?.Tmdb) && (item.type === "Movie" || item.type === "Series")}
       {#key item.id}<Trailer load={() => api.prepareTrailer(item!.id)} bind:showing={trailerShowing} />{/key}
     {/if}
     <div class="head">
