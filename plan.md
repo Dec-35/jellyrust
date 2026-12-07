@@ -13,7 +13,7 @@
 - **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
 - **v2 — in progress (branch `v2`).** Built, to test: Bazarr subtitles; design system (`docs/design-system.html`) applied app-wide; Downloads page + arrival notifications; instant start from saved home data; thumbs up/down.
 - **v2.2.2 — validated (branch `v2.2.2`).** Embedded mpv (Linux), our own player controls, TMDB episode stills, trailers on the home hero.
-- **v2.2.3 — in progress (branch `v2.2.3`).** The Windows build (NSIS installer from CI, bundled player stack) and the embedded player on every OS: Windows and macOS written, to test through CI and on real machines.
+- **v2.3.0 — released 2026-12-07 (from branch `v2.2.3`).** The Windows build (NSIS installer from CI, bundled player stack) and the embedded player on every OS: Windows and macOS pass CI (installer, disk image, embedded video tests); still to try on real Windows and Mac hardware.
 
 ## Stack and architecture
 
