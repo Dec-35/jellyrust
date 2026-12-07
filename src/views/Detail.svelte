@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import Captions from "@lucide/svelte/icons/captions";
   import Check from "@lucide/svelte/icons/check";
+  import Carousel from "../components/Carousel.svelte";
   import Play from "@lucide/svelte/icons/play";
   import Row from "../components/Row.svelte";
   import TasteButtons from "../components/TasteButtons.svelte";
@@ -31,6 +32,17 @@
   let seasons = $state<BaseItem[]>([]);
   let seasonId = $state<string | null>(null);
   let episodes = $state<BaseItem[]>([]);
+  let episodeList = $state<HTMLOListElement>();
+
+  // Open the row on the next-up episode (scrolls the row only, not the page).
+  $effect(() => {
+    if (!episodes.length || !episodeList) return;
+    const list = episodeList;
+    queueMicrotask(() => {
+      const next = list.querySelector<HTMLElement>("[data-next]");
+      list.scrollLeft = next ? next.offsetLeft - list.offsetLeft - 32 : 0;
+    });
+  });
   let nextUp = $state<BaseItem | null>(null);
   let similar = $state<BaseItem[]>([]);
   // TMDB recommendations not in the library, after Jellyfin's similar items.
@@ -230,41 +242,54 @@
 
   {#if item.type === "Series" && seasons.length}
     <section class="seasons">
-      <div class="tabs">
-        {#each seasons as s (s.id)}
-          <button class:active={s.id === seasonId} onclick={() => selectSeason(s.id)}>{s.name}</button>
-        {/each}
+      <div class="season-head">
+        <h2>Episodes</h2>
+        {#if seasons.length > 1}
+          <select
+            value={seasonId}
+            onchange={(e) => selectSeason(e.currentTarget.value)}
+            aria-label="Season"
+          >
+            {#each seasons as s (s.id)}
+              <option value={s.id}>{s.name}</option>
+            {/each}
+          </select>
+        {:else}
+          <span class="dim">{seasons[0].name}</span>
+        {/if}
       </div>
-      <ol class="episodes">
-        {#each episodes as ep (ep.id)}
-          {@const thumb = cardImage(ep, "landscape", 240)}
-          {@const pct = ep.userData?.playedPercentage ?? 0}
-          <li>
-            <button class="episode" data-focus-key={ep.id} onclick={() => onplay(ep)}>
-              <div class="thumb">
-                {#if thumb}<img src={thumb} alt="" loading="lazy" />{/if}
-                {#if pct > 0 && pct < 100}<div class="progress"><div style:width="{pct}%"></div></div>{/if}
-                {#if ep.userData?.played}<span class="check" aria-label="Watched"><Check size={14} strokeWidth={3} /></span>{/if}
-              </div>
-              <div class="info">
+      <Carousel>
+        <ol class="episodes" bind:this={episodeList}>
+          {#each episodes as ep (ep.id)}
+            {@const thumb = cardImage(ep, "landscape", 400)}
+            {@const pct = ep.userData?.playedPercentage ?? 0}
+            {@const isNext = ep.id === nextUp?.id}
+            <li class:next={isNext} data-next={isNext || undefined}>
+              <button class="episode" data-focus-key={ep.id} onclick={() => onplay(ep)}>
+                <div class="thumb">
+                  {#if thumb}<img src={thumb} alt="" loading="lazy" />{/if}
+                  {#if pct > 0 && pct < 100}<div class="progress"><div style:width="{pct}%"></div></div>{/if}
+                  {#if ep.userData?.played}<span class="check" aria-label="Watched"><Check size={14} strokeWidth={3} /></span>{/if}
+                  {#if isNext}<span class="chip next-chip">Up next</span>{/if}
+                </div>
                 <div class="title">{ep.indexNumber ?? "?"}. {ep.name}</div>
                 <div class="dim small">{runtime(ep.runTimeTicks)}</div>
                 {#if ep.overview}<p class="small ep-overview">{ep.overview}</p>{/if}
-              </div>
-            </button>
-            {#if bazarr}
-              <button
-                class="icon-btn ep-subs"
-                onclick={() => (finding = { id: ep.id, title: `${item!.name} ${episodeCode(ep)}` })}
-                aria-label="Subtitles for episode {ep.indexNumber ?? ''}"
-                title="Subtitles"
-              >
-                <Captions size={18} />
               </button>
-            {/if}
-          </li>
-        {/each}
-      </ol>
+              {#if bazarr}
+                <button
+                  class="icon-btn filled ep-subs"
+                  onclick={() => (finding = { id: ep.id, title: `${item!.name} ${episodeCode(ep)}` })}
+                  aria-label="Subtitles for episode {ep.indexNumber ?? ''}"
+                  title="Subtitles"
+                >
+                  <Captions size={18} />
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      </Carousel>
     </section>
   {/if}
 
@@ -334,22 +359,69 @@
   section { margin-bottom: 28px; }
   h2 { font-size: var(--fs-lg); margin: 0 0 12px; padding: 0 var(--pad-page); }
 
-  .tabs { display: flex; gap: 6px; padding: 6px var(--pad-page) 12px; margin-top: -6px; overflow-x: auto; }
-  .tabs button { background: none; white-space: nowrap; }
-  .tabs button.active { background: var(--bg-raised); }
-  .episodes { list-style: none; margin: 0; padding: 0 var(--pad-page); display: flex; flex-direction: column; gap: 8px; }
-  .episode { display: flex; align-items: flex-start; justify-content: flex-start; gap: var(--sp-4); width: 100%; text-align: left; padding: var(--sp-2) 56px var(--sp-2) var(--sp-2); background: none; }
-  .episode:hover { background: var(--bg-raised); }
-  .episodes li { position: relative; }
-  .ep-subs { position: absolute; top: var(--sp-3); right: var(--sp-3); }
+  .season-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    padding: 0 var(--pad-page);
+    margin-bottom: var(--sp-1);
+  }
+  .season-head h2 { margin: 0; padding: 0; }
+  .season-head select { width: auto; min-width: 180px; }
+  /* Horizontal row of episode cards (same scroller as the home rows). */
+  .episodes {
+    list-style: none;
+    margin: calc(6px - var(--focus-room)) 0 calc(10px - var(--focus-room));
+    padding: var(--focus-room) var(--pad-page);
+    display: flex;
+    gap: var(--gap);
+    overflow-x: auto;
+    scroll-padding: 0 var(--pad-page);
+    scrollbar-width: thin;
+  }
+  .episodes li { position: relative; flex: none; width: 300px; }
+  .episode {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: var(--sp-1);
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    text-align: left;
+    background: none;
+    border-radius: var(--radius);
+  }
+  .episode:hover { background: none; }
+  .episode:hover .thumb { box-shadow: 0 0 0 2px var(--text-dim); }
+  .next .thumb { box-shadow: 0 0 0 2px var(--accent); }
+  .episode .title {
+    margin-top: var(--sp-1);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ep-subs { position: absolute; top: var(--sp-2); left: var(--sp-2); }
+  .next-chip { position: absolute; left: var(--sp-2); bottom: var(--sp-3); }
+  .ep-overview {
+    margin: var(--sp-1) 0 0;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .thumb {
     position: relative;
-    flex: none;
-    width: 240px;
+    width: 100%;
     aspect-ratio: 16 / 9;
     border-radius: var(--radius);
     overflow: hidden;
     background: var(--bg-raised);
+    transition: box-shadow var(--t-fast);
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--scrim); }
@@ -357,17 +429,6 @@
   .check {
     position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: var(--radius-pill);
     background: var(--accent-strong); display: grid; place-items: center;
-  }
-  .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .title { font-weight: 600; }
-  .ep-overview {
-    margin: 4px 0 0;
-    color: var(--text-dim);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
 
   .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; scrollbar-width: thin; }
