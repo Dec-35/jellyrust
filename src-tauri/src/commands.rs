@@ -149,15 +149,24 @@ pub async fn set_embedded_player(state: State<'_, AppState>, enabled: bool) -> R
     cfg.save(&state.config_dir)
 }
 
-/// Mouse and keys from the page above embedded video, as an mpv command
-/// (`mouse`, `keydown`, `keyup`, `keypress`). Ignored when not embedded.
+/// From the player controls drawn over embedded video: keys (`keydown`,
+/// `keyup`, `keypress`), `seek`, `quit`, and `set`/`cycle`/`add` on the
+/// properties the controls change. Ignored when not embedded.
 #[tauri::command]
-pub async fn player_input(state: State<'_, AppState>, command: Vec<serde_json::Value>) -> Result<()> {
-    const ALLOWED: [&str; 4] = ["mouse", "keydown", "keyup", "keypress"];
-    match command.first().and_then(|c| c.as_str()) {
-        Some(c) if ALLOWED.contains(&c) => state.player.input(serde_json::Value::Array(command)).await,
-        _ => Err(crate::error::AppError::Player("unsupported player input".into())),
+pub async fn player_command(state: State<'_, AppState>, command: Vec<serde_json::Value>) -> Result<()> {
+    const COMMANDS: [&str; 5] = ["keydown", "keyup", "keypress", "seek", "quit"];
+    const PROPERTY_COMMANDS: [&str; 3] = ["set_property", "cycle", "add"];
+    const PROPERTIES: [&str; 7] = ["pause", "volume", "mute", "aid", "sid", "speed", "fullscreen"];
+    let name = |i: usize| command.get(i).and_then(|c| c.as_str());
+    let ok = match name(0) {
+        Some(c) if COMMANDS.contains(&c) => true,
+        Some(c) if PROPERTY_COMMANDS.contains(&c) => name(1).is_some_and(|p| PROPERTIES.contains(&p)),
+        _ => false,
+    };
+    if !ok {
+        return Err(crate::error::AppError::Player("unsupported player command".into()));
     }
+    state.player.input(serde_json::Value::Array(command)).await
 }
 
 /// Local path of the item's trailer, downloaded in the background on first

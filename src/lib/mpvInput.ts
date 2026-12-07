@@ -1,4 +1,4 @@
-// Browser input → mpv input names, for the page above embedded video.
+// Browser keys → mpv key names, for the controls above embedded video.
 // Names follow mpv's `--input-keylist`.
 
 const NAMED: Record<string, string> = {
@@ -47,15 +47,4 @@ export function mpvKey(e: KeyboardEvent): string | null {
     e.shiftKey && !printable && "Shift",
   ].filter(Boolean);
   return [...mods, base].join("+");
-}
-
-/** mpv name for a pointer button (MouseEvent.button). */
-export function mpvButton(button: number): string | null {
-  return ["MBTN_LEFT", "MBTN_MID", "MBTN_RIGHT", "MBTN_BACK", "MBTN_FORWARD"][button] ?? null;
-}
-
-/** mpv name for a wheel step, by dominant direction. */
-export function mpvWheel(e: WheelEvent): string | null {
-  if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return e.deltaY < 0 ? "WHEEL_UP" : e.deltaY > 0 ? "WHEEL_DOWN" : null;
-  return e.deltaX < 0 ? "WHEEL_LEFT" : "WHEEL_RIGHT";
 }

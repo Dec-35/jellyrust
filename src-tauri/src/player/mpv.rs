@@ -218,14 +218,40 @@ impl MpvPlayer {
         Ok(Session::Window { child, endpoint, writer })
     }
 
-    /// libmpv inside the app window. Same config (and uosc) as the window.
+    /// What the page's player controls show, observed only when embedded
+    /// (ids from 101). time-pos, pause, chapters and sub-delay come from OBSERVED.
+    const UI_OBSERVED: [&str; 7] =
+        ["duration", "volume", "mute", "track-list", "paused-for-cache", "demuxer-cache-time", "media-title"];
+
+    /// Forward a property change to the page's controls; time-pos at most
+    /// 4 times a second (the seek bar interpolates in between).
+    fn emit_ui_state(v: &Value, last_emit: &mut std::time::Instant) {
+        if v.get("event").and_then(Value::as_str) != Some("property-change") {
+            return;
+        }
+        let Some(name) = v.get("name").and_then(Value::as_str) else { return };
+        if !(Self::UI_OBSERVED.contains(&name) || ["time-pos", "pause", "chapter-list", "sub-delay", "fullscreen"].contains(&name)) {
+            return;
+        }
+        if name == "time-pos" {
+            if last_emit.elapsed() < Duration::from_millis(250) {
+                return;
+            }
+            *last_emit = std::time::Instant::now();
+        }
+        embed::emit("player-state", json!({ "name": name, "data": v.get("data").cloned().unwrap_or(Value::Null) }));
+    }
+
+    /// libmpv inside the app window, with the app's own controls: same
+    /// mpv.conf as the window, but no scripts (uosc) and no OSC.
     async fn spawn_embedded(events: broadcast::Sender<PlayerEvent>, osd_size: Arc<StdMutex<(f64, f64)>>) -> Result<Session> {
         let mpv = tokio::task::spawn_blocking(|| {
             Mpv::new(
                 &[
-                    // libmpv defaults to no config; load ours (and uosc) like mpv does.
+                    // libmpv defaults to no config; load ours like mpv does.
                     ("config", "yes"),
-                    ("load-scripts", "yes"),
+                    // The page draws the controls: no uosc.
+                    ("load-scripts", "no"),
                     ("input-default-bindings", "yes"),
                     ("input-vo-keyboard", "no"),
                     ("terminal", "yes"),
@@ -233,7 +259,7 @@ impl MpvPlayer {
                     ("vo", "libmpv"),
                 ],
                 // mpv.conf picks a windowed renderer (vo=gpu-next): ours wins.
-                &[("vo", "libmpv"), ("idle", "yes"), ("keep-open", "no")],
+                &[("vo", "libmpv"), ("idle", "yes"), ("keep-open", "no"), ("osc", "no"), ("osd-bar", "no")],
             )
         })
         .await
@@ -241,8 +267,11 @@ impl MpvPlayer {
         for (i, name) in Self::OBSERVED.iter().enumerate() {
             mpv.observe(i as u64 + 1, name)?;
         }
-        // The OSC's fullscreen button and the f key: drive the app window.
+        // The f key and the controls' button: drive the app window.
         mpv.observe(100, "fullscreen")?;
+        for (i, name) in Self::UI_OBSERVED.iter().enumerate() {
+            mpv.observe(i as u64 + 101, name)?;
+        }
 
         let ended = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -251,7 +280,9 @@ impl MpvPlayer {
                 .name("mpv-events".into())
                 .spawn(move || {
                     let mut last_pos = f64::NEG_INFINITY;
+                    let mut last_emit = std::time::Instant::now();
                     while let Some(v) = mpv.next_event() {
+                        Self::emit_ui_state(&v, &mut last_emit);
                         if v.get("name").and_then(Value::as_str) == Some("fullscreen") {
                             if let Some(on) = v.get("data").and_then(Value::as_bool) {
                                 embed::set_fullscreen(on);
@@ -262,7 +293,7 @@ impl MpvPlayer {
                     }
                     ended.store(true, Ordering::SeqCst);
                     let _ = events.send(PlayerEvent::Exited);
-                    // Quit from inside mpv (q, uosc): take the video off screen.
+                    // Quit from inside mpv (q, Back): take the video off screen.
                     tauri::async_runtime::spawn(embed::detach());
                 })
                 .map_err(|e| AppError::Player(e.to_string()))?
@@ -319,8 +350,8 @@ impl MpvPlayer {
         }
     }
 
-    /// Forward input from the page above embedded video (mouse in OSD
-    /// pixels, mpv key names). No-op otherwise.
+    /// A command from the controls drawn over embedded video (keys, seek,
+    /// property changes). No-op otherwise.
     pub async fn input(&self, args: Value) -> Result<()> {
         match self.session.lock().await.as_mut() {
             Some(s) if s.embedded() => s.command(args).await,
@@ -348,7 +379,14 @@ impl Player for MpvPlayer {
         if guard.is_none() {
             let (events, osd) = (self.events.clone(), self.osd_size.clone());
             *guard = Some(if req.embedded {
-                Self::spawn_embedded(events, osd).await?
+                match Self::spawn_embedded(events.clone(), osd.clone()).await {
+                    Ok(s) => s,
+                    Err(e) => {
+                        // No GL, no libmpv...: mpv's own window still works.
+                        eprintln!("[embed] {e}; using mpv's window");
+                        Self::spawn(events, osd).await?
+                    }
+                }
             } else {
                 Self::spawn(events, osd).await?
             });
@@ -374,6 +412,16 @@ impl Player for MpvPlayer {
     }
 
     async fn show_button(&self, kind: ButtonKind, fill: Option<f64>) -> Result<()> {
+        // Embedded: the page draws it (Enter/Escape stay bound in mpv, so
+        // the page's button just presses Enter).
+        if self.session.lock().await.as_ref().is_some_and(Session::embedded) {
+            let kind = match kind {
+                ButtonKind::NextEpisode => "next",
+                ButtonKind::SkipIntro => "skip",
+            };
+            embed::emit("player-button", json!({ "kind": kind, "fill": fill }));
+            return Ok(());
+        }
         let id = overlay_id(kind);
         let cmd = match fill {
             Some(f) => {

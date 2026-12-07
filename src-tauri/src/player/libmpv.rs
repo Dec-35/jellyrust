@@ -554,7 +554,7 @@ mod tests {
     #[test]
     #[ignore = "needs libmpv"]
     fn real_libmpv_accepts_playback_commands() {
-        let mpv = Mpv::new(&[("config", "no")], &[("vo", "null"), ("ao", "null"), ("idle", "yes")]).unwrap();
+        let mpv = Mpv::new(&[("config", "no"), ("load-scripts", "no")], &[("vo", "null"), ("ao", "null"), ("idle", "yes"), ("osc", "no")]).unwrap();
         for cmd in [
             json!(["set_property", "http-header-fields", ["Authorization: MediaBrowser Client=\"x\", Token=\"y\""]]),
             json!(["set_property", "force-media-title", "Title"]),
@@ -573,6 +573,13 @@ mod tests {
             json!({"name": "osd-overlay", "id": 1, "format": "ass-events", "data": "{\\an7}x", "res_x": 1920, "res_y": 1080}),
             json!(["mouse", 10, 10]),
             json!(["keypress", "SPACE"]),
+            // The embedded player's controls.
+            json!(["cycle", "mute"]),
+            json!(["add", "volume", -5]),
+            json!(["set_property", "volume", 50]),
+            json!(["set_property", "mute", false]),
+            json!(["set_property", "sid", "no"]),
+            json!(["set_property", "aid", 1]),
         ] {
             mpv.command(&cmd).unwrap_or_else(|e| panic!("{cmd}: {e}"));
         }

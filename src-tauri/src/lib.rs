@@ -153,7 +153,7 @@ pub fn run() {
             commands::set_subtitle_delay,
             commands::set_trailers,
             commands::set_embedded_player,
-            commands::player_input,
+            commands::player_command,
             commands::prepare_trailer,
             discover::search_missing,
             discover::set_tmdb_key,

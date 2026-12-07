@@ -5,9 +5,9 @@
 //! embedded playback mpv draws into the GLArea through libmpv's render API
 //! (the layering used by miteiru and stremio-accru; the GL wiring follows
 //! mpv-examples' GTK render example), while the page above it goes
-//! see-through and forwards mouse and keys to mpv, so mpv's own OSC (uosc)
-//! and our buttons work as in the separate window. The GLArea only exists on
-//! screen while something plays.
+//! see-through and draws the player controls (`PlayerOverlay.svelte`).
+//! Keys still go to mpv, so its shortcuts work as in the separate window.
+//! The GLArea only exists on screen while something plays.
 //!
 //! Other platforms: not yet (`available()` is false, the separate mpv
 //! window is used).
@@ -18,7 +18,7 @@ use super::libmpv::Mpv;
 use crate::error::Result;
 
 #[cfg(target_os = "linux")]
-pub use linux::{attach, available, detach, install, set_fullscreen};
+pub use linux::{attach, available, detach, emit, install, set_fullscreen};
 
 #[cfg(not(target_os = "linux"))]
 mod other {
@@ -31,9 +31,10 @@ mod other {
     }
     pub async fn detach() {}
     pub fn set_fullscreen(_on: bool) {}
+    pub fn emit(_event: &str, _payload: serde_json::Value) {}
 }
 #[cfg(not(target_os = "linux"))]
-pub use other::{attach, available, detach, set_fullscreen};
+pub use other::{attach, available, detach, emit, set_fullscreen};
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -174,6 +175,13 @@ mod linux {
         .await;
         if let Some(app) = APP.get() {
             let _ = app.emit("embedded-player", false);
+        }
+    }
+
+    /// Tell the page drawing the player controls.
+    pub fn emit(event: &str, payload: serde_json::Value) {
+        if let Some(app) = APP.get() {
+            let _ = app.emit(event, payload);
         }
     }
 

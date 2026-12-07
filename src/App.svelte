@@ -7,7 +7,7 @@
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
-  import PlayerSurface from "./components/PlayerSurface.svelte";
+  import PlayerOverlay from "./components/PlayerOverlay.svelte";
   import UpdateBanner from "./components/UpdateBanner.svelte";
   import UserMenu from "./components/UserMenu.svelte";
   import { checkForUpdate } from "./lib/update.svelte";
@@ -52,7 +52,7 @@
       back: () => (menu.current ? menu.close() : nav.back()),
       fullscreen: toggleFullscreen,
       menu: openMenuForFocused,
-      player: { active: () => ui.playing, key: (k) => void api.playerInput(["keypress", k]).catch(() => {}) },
+      player: { active: () => ui.playing, key: (k) => void api.playerCommand(["keypress", k]).catch(() => {}) },
     });
     const unlisten = [
       listen("playback-stopped", () => data.invalidate()),
@@ -251,7 +251,7 @@
 
 <ContextMenu />
 <UpdateBanner />
-<PlayerSurface />
+<PlayerOverlay />
 
 {#if toast.message}
   <div class="toast" role="status">{toast.message}</div>

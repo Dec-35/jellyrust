@@ -280,12 +280,13 @@ button.chip:hover { background: var(--accent-strong); }
 
 /* TV / couch mode (--tv): bigger everything, readable from the sofa. */
 /* Embedded playback: the window is see-through to the video below it. The
-   page stays mounted (state, scroll) but invisible; toasts still show. */
+   page stays mounted (state, scroll) but invisible; the player controls
+   and toasts show. */
 :root.playing,
 :root.playing body {
   background: transparent;
 }
-:root.playing #app > :not(.player-surface, .toast) {
+:root.playing #app > :not(.player, .toast) {
   visibility: hidden;
 }
 
