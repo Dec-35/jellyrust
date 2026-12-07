@@ -84,6 +84,10 @@ pub struct BaseItem {
     pub remote_trailers: Vec<RemoteTrailer>,
     /// External ids ("Tmdb", "Imdb", "Tvdb"...).
     pub provider_ids: std::collections::HashMap<String, String>,
+    /// TMDB still (file name) for episodes, when a TMDB key is set: Jellyfin's
+    /// own episode images are often generic. Filled by `stills::enrich`.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub tmdb_still: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

@@ -27,6 +27,8 @@ export interface BaseItem {
   type: string;
   /** External ids: "Tmdb", "Tvdb", "Imdb". */
   providerIds?: Record<string, string>;
+  /** TMDB still file for episodes (set when a TMDB key is configured). */
+  tmdbStill?: string | null;
   mediaType?: string | null;
   collectionType?: string | null;
   overview?: string | null;

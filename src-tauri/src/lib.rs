@@ -17,6 +17,7 @@ mod secrets;
 mod snapshots;
 mod speed;
 mod state;
+mod stills;
 mod subtitles;
 mod taste;
 mod tmdb;

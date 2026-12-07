@@ -297,6 +297,27 @@ impl TmdbClient {
     }
 }
 
+impl TmdbClient {
+    /// Episode stills of one season: episode number → image file name.
+    pub async fn season_stills(&self, tv_id: u64, season: i32) -> Result<std::collections::HashMap<i32, String>> {
+        let v: serde_json::Value = Self::send(self.request(&format!("tv/{tv_id}/season/{season}"))).await?.json().await?;
+        Ok(parse_stills(&v))
+    }
+}
+
+fn parse_stills(v: &serde_json::Value) -> std::collections::HashMap<i32, String> {
+    v["episodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let n = i32::try_from(e["episode_number"].as_i64()?).ok()?;
+            let file = e["still_path"].as_str()?.trim_start_matches('/');
+            is_image_file(file).then(|| (n, file.to_owned()))
+        })
+        .collect()
+}
+
 /// Merge per-seed recommendation lists: titles suggested by several seeds,
 /// and near the top of each list, rank first.
 pub fn blend(lists: &[Vec<TmdbItem>], exclude: &dyn Fn(&TmdbItem) -> bool, limit: usize) -> Vec<TmdbItem> {
@@ -318,6 +339,18 @@ pub fn blend(lists: &[Vec<TmdbItem>], exclude: &dyn Fn(&TmdbItem) -> bool, limit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn season_stills_keep_valid_files() {
+        let v = serde_json::json!({"episodes": [
+            {"episode_number": 1, "still_path": "/abc.jpg"},
+            {"episode_number": 2, "still_path": null},
+            {"episode_number": 3, "still_path": "/../x.jpg"},
+        ]});
+        let stills = parse_stills(&v);
+        assert_eq!(stills.len(), 1);
+        assert_eq!(stills[&1], "abc.jpg");
+    }
 
     #[test]
     fn parses_movies_and_shows_only() {

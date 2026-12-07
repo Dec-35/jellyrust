@@ -339,7 +339,9 @@ pub async fn get_home(state: State<'_, AppState>) -> Result<Home> {
     let c = state.client().await?;
     let (resume, next_up, latest) = tokio::join!(c.resume(20), c.next_up(30), c.latest(None, 24));
     let hidden = state.config.lock().await.hidden_next_up.clone();
-    let home = Home { next_up: merge_next_up(resume?, next_up?, &hidden, 24), latest: latest? };
+    let mut home = Home { next_up: merge_next_up(resume?, next_up?, &hidden, 24), latest: latest? };
+    crate::stills::enrich(&state, &mut home.next_up).await;
+    crate::stills::enrich(&state, &mut home.latest).await;
     crate::snapshots::store(&state, "home", &home).await;
     Ok(home)
 }
@@ -365,12 +367,16 @@ pub async fn get_seasons(state: State<'_, AppState>, series_id: String) -> Resul
 
 #[tauri::command]
 pub async fn get_episodes(state: State<'_, AppState>, series_id: String, season_id: String) -> Result<Vec<BaseItem>> {
-    state.client().await?.episodes(&series_id, &season_id).await
+    let mut episodes = state.client().await?.episodes(&series_id, &season_id).await?;
+    crate::stills::enrich(&state, &mut episodes).await;
+    Ok(episodes)
 }
 
 #[tauri::command]
 pub async fn get_series_next_up(state: State<'_, AppState>, series_id: String) -> Result<Option<BaseItem>> {
-    state.client().await?.series_next_up(&series_id).await
+    let mut next = state.client().await?.series_next_up(&series_id).await?;
+    crate::stills::enrich(&state, next.as_mut_slice()).await;
+    Ok(next)
 }
 
 #[tauri::command]
@@ -384,7 +390,9 @@ pub async fn search(state: State<'_, AppState>, term: String) -> Result<Vec<Base
     if term.is_empty() {
         return Ok(Vec::new());
     }
-    state.client().await?.search(term, 60).await
+    let mut items = state.client().await?.search(term, 60).await?;
+    crate::stills::enrich(&state, &mut items).await;
+    Ok(items)
 }
 
 #[tauri::command]

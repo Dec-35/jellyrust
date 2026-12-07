@@ -23,7 +23,9 @@ export function cardImage(item: BaseItem, shape: Shape, width: number): string |
       return url(item.seriesId, "Primary", width, item.seriesPrimaryImageTag);
     return null;
   }
-  // Landscape: episode still, then own thumb/backdrop, then parent's.
+  // Landscape: episode still (TMDB's first: Jellyfin's are often generic),
+  // then own thumb/backdrop, then parent's.
+  if (item.type === "Episode" && item.tmdbStill) return tmdbPoster(item.tmdbStill, width);
   if (item.type === "Episode" && item.imageTags.Primary) return url(item.id, "Primary", width, item.imageTags.Primary);
   if (item.imageTags.Thumb) return url(item.id, "Thumb", width, item.imageTags.Thumb);
   if (item.backdropImageTags[0]) return url(item.id, "Backdrop", width, item.backdropImageTags[0]);
