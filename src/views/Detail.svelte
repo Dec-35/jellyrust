@@ -269,7 +269,6 @@
                 </div>
                 <div class="title">{ep.indexNumber ?? "?"}. {ep.name}</div>
                 <div class="dim small">{runtime(ep.runTimeTicks)}</div>
-                {#if ep.overview}<p class="small ep-overview">{ep.overview}</p>{/if}
               </button>
               {#if bazarr}
                 <button
@@ -398,15 +397,6 @@
   }
   .ep-subs { position: absolute; top: var(--sp-2); left: var(--sp-2); }
   .next-chip { position: absolute; left: var(--sp-2); bottom: var(--sp-3); }
-  .ep-overview {
-    margin: var(--sp-1) 0 0;
-    color: var(--text-dim);
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
   .thumb {
     position: relative;
     width: 100%;
