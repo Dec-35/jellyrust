@@ -61,6 +61,7 @@
     onended={() => (showing = false)}
     onerror={() => (showing = false)}
   ></video>
+  <div class="shade" class:visible={showing}></div>
   {#if showing}
     <div class="controls">
       <div class="volume">
@@ -89,13 +90,23 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    mask-image: linear-gradient(to bottom, #000 40%, transparent), linear-gradient(to right, #000 30%, transparent 85%);
-    mask-composite: intersect;
+    /* Full width, only fading into the page at the bottom. */
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
     opacity: 0;
     transition: opacity 0.8s ease;
     pointer-events: none;
   }
-  video.visible { opacity: 0.8; }
+  video.visible { opacity: 1; }
+  /* Keeps the title and buttons on the left readable over the picture. */
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, var(--overlay), transparent 55%);
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    pointer-events: none;
+  }
+  .shade.visible { opacity: 1; }
   .controls {
     position: absolute;
     right: var(--pad-page);
