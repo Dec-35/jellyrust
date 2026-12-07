@@ -169,16 +169,30 @@ const PROFILE_3_2_CORE: u32 = 0x3200;
 /// # Safety
 /// AppKit's OpenGL classes; any thread for an offscreen context.
 unsafe fn new_context(double_buffer: bool) -> Result<Retained<AnyObject>> {
-    let mut attrs = vec![PFA_OPENGL_PROFILE, PROFILE_3_2_CORE, PFA_ACCELERATED, PFA_ALLOW_OFFLINE_RENDERERS];
-    if double_buffer {
-        attrs.push(PFA_DOUBLE_BUFFER);
+    // Hardware first; then whatever renderer the system has (virtual
+    // machines may offer no "accelerated" one).
+    let mut format = None;
+    for accelerated in [true, false] {
+        let mut attrs = vec![PFA_OPENGL_PROFILE, PROFILE_3_2_CORE, PFA_ALLOW_OFFLINE_RENDERERS];
+        if accelerated {
+            attrs.push(PFA_ACCELERATED);
+        }
+        if double_buffer {
+            attrs.push(PFA_DOUBLE_BUFFER);
+        }
+        attrs.push(0);
+        // SAFETY: the attribute list is zero-terminated and outlives the call.
+        format = unsafe {
+            let alloc: Allocated<AnyObject> = msg_send![class(c"NSOpenGLPixelFormat")?, alloc];
+            msg_send![alloc, initWithAttributes: attrs.as_ptr()]
+        };
+        if format.is_some() {
+            break;
+        }
     }
-    attrs.push(0);
-    // SAFETY: the attribute list is zero-terminated and outlives the call.
+    let format: Retained<AnyObject> = format.ok_or_else(|| AppError::Player("no OpenGL pixel format".into()))?;
+    // SAFETY: a valid pixel format; nil share context.
     unsafe {
-        let alloc: Allocated<AnyObject> = msg_send![class(c"NSOpenGLPixelFormat")?, alloc];
-        let format: Option<Retained<AnyObject>> = msg_send![alloc, initWithAttributes: attrs.as_ptr()];
-        let format = format.ok_or_else(|| AppError::Player("no OpenGL pixel format".into()))?;
         let alloc: Allocated<AnyObject> = msg_send![class(c"NSOpenGLContext")?, alloc];
         let none: Option<&AnyObject> = None;
         let ctx: Option<Retained<AnyObject>> = msg_send![alloc, initWithFormat: &*format, shareContext: none];

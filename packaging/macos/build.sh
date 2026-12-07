@@ -147,12 +147,53 @@ fi
 # load from next to it. Not pinned like the rest: Homebrew has one version.
 BREW="$(brew --prefix)"
 [ -f "$BREW/lib/libmpv.2.dylib" ] || brew install mpv
-command -v dylibbundler >/dev/null || brew install dylibbundler
+
+# bundle_dylibs <folder>: copy every non-system library the libraries in
+# <folder> need into it, under the name they ask for (Homebrew libraries ask
+# for each other as @rpath/libx.1.dylib, absolute paths or @loader_path),
+# and relink them all to @loader_path. Repeats until nothing new is copied.
+# (No arrays: macOS's bash 3.2 rejects empty ones under set -u.)
+bundle_dylibs() {
+  local dir="$1" more=1 f dep name src own rp
+  while [ "$more" = 1 ]; do
+    more=0
+    for f in "$dir"/*.dylib; do
+      [ -e "$dir/.done-$(basename "$f")" ] && continue
+      own="$(otool -D "$f" | sed -n 2p)"
+      for dep in $(otool -L "$f" | tail -n +2 | awk '{print $1}'); do
+        case "$dep" in /usr/lib/* | /System/*) continue ;; esac
+        [ "$dep" = "$own" ] && continue
+        name="$(basename "$dep")"
+        if [ ! -f "$dir/$name" ]; then
+          case "$dep" in
+            /*) src="$dep" ;;
+            *) src="$( (ls "$BREW/lib/$name" "$BREW"/opt/*/lib/"$name" 2>/dev/null || true) | head -n 1)" ;;
+          esac
+          if [ -z "$src" ] || [ ! -f "$src" ]; then
+            echo "cannot find $dep (needed by $f)" >&2
+            exit 1
+          fi
+          cp -L "$src" "$dir/$name"
+          chmod u+w "$dir/$name"
+          install_name_tool -id "@loader_path/$name" "$dir/$name" 2>/dev/null
+          more=1
+        fi
+        install_name_tool -change "$dep" "@loader_path/$name" "$f" 2>/dev/null
+      done
+      # Homebrew's search paths would only find the build machine's copies.
+      for rp in $(otool -l "$f" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }'); do
+        install_name_tool -delete_rpath "$rp" "$f" 2>/dev/null
+      done
+      touch "$dir/.done-$(basename "$f")"
+    done
+  done
+  rm -f "$dir"/.done-*
+}
 mkdir -p "$PLAYER/lib"
-cp "$BREW/lib/libmpv.2.dylib" "$PLAYER/lib/"
+cp -L "$BREW/lib/libmpv.2.dylib" "$PLAYER/lib/libmpv.2.dylib"
 chmod u+w "$PLAYER/lib/libmpv.2.dylib"
-install_name_tool -id @loader_path/libmpv.2.dylib "$PLAYER/lib/libmpv.2.dylib"
-dylibbundler -of -b -x "$PLAYER/lib/libmpv.2.dylib" -d "$PLAYER/lib" -p @loader_path/
+install_name_tool -id @loader_path/libmpv.2.dylib "$PLAYER/lib/libmpv.2.dylib" 2>/dev/null
+bundle_dylibs "$PLAYER/lib"
 codesign --force --sign - "$PLAYER/lib/"*.dylib
 
 unzip -q "$CACHE/uosc-$UOSC.zip" 'scripts/*' 'fonts/*' -d "$PLAYER/config"
@@ -176,6 +217,8 @@ codesign --verify --deep "$APP"
 "$PLAYER/bin/deno" --version
 "$PLAYER/bin/ffmpeg" -hide_banner -version
 "$PLAYER/bin/ffprobe" -hide_banner -version
+# libmpv loads from the app (dlopen's own error if not).
+python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("libmpv loads")' "$PLAYER/lib/libmpv.2.dylib"
 codesign --verify --deep "$APP" # running them must not have written into it
 
 VERSION="$(node -p 'require("./src-tauri/tauri.conf.json").version')"

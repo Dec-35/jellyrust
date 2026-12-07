@@ -157,11 +157,12 @@ const LIB_NAMES: &[&str] = &["libmpv.2.dylib", "libmpv.dylib"];
 
 impl Api {
     fn load() -> std::result::Result<Self, String> {
+        let mut errors = Vec::new();
         let lib = crate::platform::libmpv_candidates(LIB_NAMES)
             .iter()
             // SAFETY: loading libmpv runs its (well-behaved) initialisers.
-            .find_map(|n| unsafe { Library::new(n) }.ok())
-            .ok_or_else(|| format!("libmpv not found ({})", LIB_NAMES.join(", ")))?;
+            .find_map(|n| unsafe { Library::new(n) }.map_err(|e| errors.push(e.to_string())).ok())
+            .ok_or_else(|| format!("libmpv not found: {}", errors.join("; ")))?;
         macro_rules! sym {
             ($name:literal) => {
                 // SAFETY: the signatures above match mpv/client.h and render.h.
