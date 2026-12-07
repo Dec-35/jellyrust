@@ -21,13 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' img: http://img.localhost data:; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
-      "assetProtocol": {
-        "enable": true,
-        "scope": [
-          "$APPCACHE/trailers/*"
-        ]
-      }
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' img: http://img.localhost data:; media-src http://127.0.0.1:*; style-src 'self' 'unsafe-inline'"
     },
     "enableGTKAppId": true
   },

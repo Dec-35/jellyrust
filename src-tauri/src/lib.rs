@@ -92,6 +92,9 @@ pub fn run() {
                     snapshots: snapshots::Snapshots::new(snapshot_dir),
                     trending: Mutex::new(Default::default()),
             });
+            if let Err(e) = app.state::<AppState>().trailers.serve() {
+                eprintln!("[trailers] local server: {e}");
+            }
             discover::spawn_history_sync(app.handle().clone());
             downloads::spawn_arrival_watch(app.handle().clone());
             #[cfg(target_os = "linux")]

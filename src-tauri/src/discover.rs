@@ -151,7 +151,7 @@ pub async fn prepare_tmdb_trailer(state: State<'_, AppState>, media_type: String
     }
     let details = tmdb_or_err(&state).await?.details(&media_type, tmdb_id).await?;
     let key = format!("tmdb-{media_type}-{tmdb_id}");
-    Ok(state.trailers.get(&key, &details.trailers).await?.map(|p| p.display().to_string()))
+    Ok(state.trailers.get(&key, &details.trailers).await?.and_then(|p| state.trailers.url(&p)))
 }
 
 const TRENDING_TTL: Duration = Duration::from_secs(3600);

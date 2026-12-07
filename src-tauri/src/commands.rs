@@ -205,7 +205,7 @@ pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Res
     urls.extend(item.remote_trailers.into_iter().map(|t| t.url));
     // "lib-": trailers cached under the bare id came from Jellyfin's link only.
     let path = state.trailers.get(&format!("lib-{}", item.id), &urls).await?;
-    Ok(path.map(|p| p.display().to_string()))
+    Ok(path.and_then(|p| state.trailers.url(&p)))
 }
 
 /// Save the signed-in user's subtitle style and apply it to the player live.

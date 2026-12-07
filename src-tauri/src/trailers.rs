@@ -36,6 +36,8 @@ pub struct Trailers {
     locks: StdMutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Items whose trailers all failed this session (not retried).
     failed: StdMutex<HashSet<String>>,
+    /// Base URL of the local server the page plays trailers from.
+    base: std::sync::OnceLock<String>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -53,7 +55,36 @@ fn youtube_url(url: &str) -> bool {
 
 impl Trailers {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, slots: Semaphore::new(PARALLEL), locks: Default::default(), failed: Default::default() }
+        Self { dir, slots: Semaphore::new(PARALLEL), locks: Default::default(), failed: Default::default(), base: Default::default() }
+    }
+
+    /// Start the local server trailers are played from. WebKitGTK's video
+    /// player can't stream from Tauri's `asset://` scheme (the element fails
+    /// with "source not supported"), but plays plain HTTP with ranges.
+    /// Loopback only, on a random port, behind a random path segment.
+    pub fn serve(&self) -> Result<()> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let _ = self.base.set(format!("http://127.0.0.1:{port}/{token}/"));
+        let dir = self.dir.clone();
+        tauri::async_runtime::spawn(async move {
+            let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+            while let Ok((stream, _)) = listener.accept().await {
+                let (dir, token) = (dir.clone(), token.clone());
+                tokio::spawn(async move {
+                    let _ = serve_one(stream, &dir, &token).await;
+                });
+            }
+        });
+        Ok(())
+    }
+
+    /// The URL the page plays a cached trailer file from.
+    pub fn url(&self, path: &Path) -> Option<String> {
+        let name = path.file_name()?.to_str()?;
+        Some(format!("{}{name}", self.base.get()?))
     }
 
     fn cached(&self, item_id: &str) -> Option<PathBuf> {
@@ -141,6 +172,78 @@ fn touch(path: &Path) {
     }
 }
 
+/// One request (connection closed after): `GET /{token}/{file}`, with an
+/// optional `Range: bytes=start-[end]`.
+async fn serve_one(mut stream: tokio::net::TcpStream, dir: &Path, token: &str) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
+    let mut reader = BufReader::new(&mut stream);
+    let mut request = String::new();
+    reader.read_line(&mut request).await?;
+    let mut range = None;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).await? == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':')
+            && k.trim().eq_ignore_ascii_case("range")
+        {
+            range = parse_range(v.trim());
+        }
+    }
+    let mut parts = request.split_whitespace();
+    let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let file = target.strip_prefix('/').and_then(|t| t.strip_prefix(token)).and_then(|t| t.strip_prefix('/'));
+    let path = file.filter(|f| servable(f)).map(|f| dir.join(f));
+    let opened = match path {
+        Some(p) if method == "GET" || method == "HEAD" => tokio::fs::File::open(p).await.ok(),
+        _ => None,
+    };
+    let Some(mut f) = opened else {
+        return stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+    };
+    let len = f.metadata().await?.len();
+    let mime = if file.is_some_and(|f| f.ends_with(".mp4")) { "video/mp4" } else { "video/webm" };
+    let (status, start, end) = match range {
+        Some((s, e)) if s < len => ("206 Partial Content", s, e.unwrap_or(len - 1).min(len - 1)),
+        Some(_) => {
+            let head = format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{len}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return stream.write_all(head.as_bytes()).await;
+        }
+        None => ("200 OK", 0, len.saturating_sub(1)),
+    };
+    let count = if len == 0 { 0 } else { end - start + 1 };
+    let mut head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {count}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n"
+    );
+    if range.is_some() {
+        head.push_str(&format!("Content-Range: bytes {start}-{end}/{len}\r\n"));
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await?;
+    if method == "GET" && count > 0 {
+        f.seek(std::io::SeekFrom::Start(start)).await?;
+        tokio::io::copy(&mut f.take(count), &mut stream).await?;
+    }
+    stream.shutdown().await
+}
+
+/// `bytes=start-` or `bytes=start-end` (the forms media players send).
+fn parse_range(v: &str) -> Option<(u64, Option<u64>)> {
+    let (start, end) = v.strip_prefix("bytes=")?.split_once('-')?;
+    let start = start.trim().parse().ok()?;
+    let end = if end.trim().is_empty() { None } else { Some(end.trim().parse().ok()?) };
+    if end.is_some_and(|e| e < start) {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Cached trailer names only: `<id>.webm|mp4`, no path parts.
+fn servable(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(stem, ext)| valid_id(stem) && EXTENSIONS.contains(&ext))
+}
+
 fn prune_dir(dir: &Path, limit: u64) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<_> = entries
@@ -165,6 +268,18 @@ fn prune_dir(dir: &Path, limit: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serves_only_cached_names_and_simple_ranges() {
+        assert!(servable("lib-9b6618fe.webm"));
+        assert!(!servable("../secret.webm"));
+        assert!(!servable("a/b.webm"));
+        assert!(!servable("x.txt"));
+        assert_eq!(parse_range("bytes=0-"), Some((0, None)));
+        assert_eq!(parse_range("bytes=10-19"), Some((10, Some(19))));
+        assert_eq!(parse_range("bytes=-500"), None);
+        assert_eq!(parse_range("bytes=9-3"), None);
+    }
 
     #[test]
     fn accepts_only_youtube_links_and_safe_ids() {

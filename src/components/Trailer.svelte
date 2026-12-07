@@ -2,14 +2,13 @@
   // Background trailer for a detail page. The backend downloads it (yt-dlp)
   // while the banner shows; once it's ready it fades in over the banner at
   // low volume, and fades back out when it ends.
-  import { convertFileSrc } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
 
   const DEFAULT_VOLUME = 0.15;
   const saved = Number(localStorage.getItem("trailerVolume") ?? DEFAULT_VOLUME);
 
-  /** `load` resolves to the downloaded trailer's path (or null: none). */
+  /** `load` resolves to the downloaded trailer's local URL (or null: none). */
   let { load, showing = $bindable(false) }: { load: () => Promise<string | null>; showing?: boolean } = $props();
 
   let src = $state<string | null>(null);
@@ -25,7 +24,7 @@
   onMount(() => {
     let alive = true;
     load().then(
-      (path) => alive && path && (src = convertFileSrc(path)),
+      (url) => alive && url && (src = url),
       (e) => console.warn("trailer:", e),
     );
     // Stop when the real playback starts or the window is hidden.
