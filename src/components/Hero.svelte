@@ -1,5 +1,7 @@
 <script lang="ts">
   import Play from "@lucide/svelte/icons/play";
+  import Trailer from "./Trailer.svelte";
+  import { api } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, logoImage } from "../lib/img";
   import type { BaseItem } from "../lib/types";
@@ -13,11 +15,17 @@
   const backdrop = $derived(backdropImage(item, 1920));
   const logo = $derived(logoImage(item, 600));
   const pos = $derived(resumeTicks(item));
+  // The trailer (the show's, for an episode) fades in over the banner once
+  // it's downloaded, as on the details page.
+  let trailerShowing = $state(false);
   const heading = $derived(item.type === "Episode" ? (item.seriesName ?? item.name) : item.name);
 </script>
 
 <section class="hero">
-  {#if backdrop}<img class="bg" src={backdrop} alt="" />{/if}
+  {#if backdrop}<img class="bg" class:faded={trailerShowing} src={backdrop} alt="" />{/if}
+  {#if item.type === "Movie" || item.type === "Series" || item.type === "Episode"}
+    {#key item.id}<Trailer load={() => api.prepareTrailer(item.id)} bind:showing={trailerShowing} />{/key}
+  {/if}
   <div class="content">
     {#if logo}<img class="logo" src={logo} alt={heading} />{:else}<h1>{heading}</h1>{/if}
     <p class="meta dim">
@@ -54,7 +62,9 @@
     mask-image: linear-gradient(to bottom, #000 55%, transparent), linear-gradient(to right, #000 40%, transparent);
     mask-composite: intersect;
     opacity: 0.85;
+    transition: opacity 0.8s ease;
   }
+  .bg.faded { opacity: 0; }
   .content { position: relative; max-width: 640px; display: flex; flex-direction: column; gap: 12px; }
   .logo { max-width: min(460px, 70vw); max-height: 160px; object-fit: contain; object-position: left bottom; }
   h1 { font-size: var(--fs-hero); line-height: 1.05; margin: 0; }

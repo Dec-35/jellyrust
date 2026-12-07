@@ -185,7 +185,14 @@ pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Res
     if !state.config.lock().await.trailers() {
         return Ok(None);
     }
-    let item = state.client().await?.item(&item_id).await?;
+    let client = state.client().await?;
+    let mut item = client.item(&item_id).await?;
+    // An episode (the home hero's next up) shows its show's trailer.
+    if matches!(item.item_type.as_str(), "Episode" | "Season")
+        && let Some(series_id) = item.series_id.clone()
+    {
+        item = client.item(&series_id).await?;
+    }
     // TMDB's trailers first when there's a key: its list says each video's
     // resolution (best first), where Jellyfin's single link is often a
     // low-resolution upload. Jellyfin's links stay as the fallback.
