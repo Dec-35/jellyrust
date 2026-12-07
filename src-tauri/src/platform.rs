@@ -66,6 +66,9 @@ pub fn libmpv_candidates(names: &[&str]) -> Vec<std::ffi::OsString> {
     if let Some(dir) = windows_player_dir() {
         out.extend(names.iter().map(|n| dir.join(n).into_os_string()));
     }
+    if let Some(dir) = mac_player_dir() {
+        out.extend(names.iter().map(|n| dir.join("lib").join(n).into_os_string()));
+    }
     out.extend(names.iter().map(|n| n.into()));
     out
 }

@@ -3,6 +3,8 @@
 # Apple Silicon or Intel). The app carries its own player stack under
 # Contents/Resources/player (see src-tauri/src/platform.rs):
 #   mpv.app   the mpv project's macOS build
+#   lib/      libmpv (Homebrew's build) and the libraries it needs, for
+#             video inside the app window
 #   config/   mpv.conf (shared with the Flatpak) + uosc
 #   bin/      yt-dlp, deno and a small ffmpeg/ffprobe for trailers
 # Writes jellyrust-<version>-<arch>.dmg at the repository root.
@@ -138,6 +140,20 @@ if otool -L "$MPV_LIBS/libfreetype.6.dylib" | grep -q libhvf; then
   # Reseal mpv.app around the replaced library.
   codesign --force --sign - --preserve-metadata=entitlements,flags "$PLAYER/mpv.app"
 fi
+
+# libmpv for video inside the app window. mpv.app links it statically and
+# the mpv project ships no macOS libmpv, so take Homebrew's (prebuilt for
+# this macOS and processor) and copy in the libraries it needs, relinked to
+# load from next to it. Not pinned like the rest: Homebrew has one version.
+BREW="$(brew --prefix)"
+[ -f "$BREW/lib/libmpv.2.dylib" ] || brew install mpv
+command -v dylibbundler >/dev/null || brew install dylibbundler
+mkdir -p "$PLAYER/lib"
+cp "$BREW/lib/libmpv.2.dylib" "$PLAYER/lib/"
+chmod u+w "$PLAYER/lib/libmpv.2.dylib"
+install_name_tool -id @loader_path/libmpv.2.dylib "$PLAYER/lib/libmpv.2.dylib"
+dylibbundler -of -b -x "$PLAYER/lib/libmpv.2.dylib" -d "$PLAYER/lib" -p @loader_path/
+codesign --force --sign - "$PLAYER/lib/"*.dylib
 
 unzip -q "$CACHE/uosc-$UOSC.zip" 'scripts/*' 'fonts/*' -d "$PLAYER/config"
 rm -f "$PLAYER/config/scripts/uosc/bin/ziggy-linux" "$PLAYER/config/scripts/uosc/bin/ziggy-windows.exe"

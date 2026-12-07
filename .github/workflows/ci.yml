@@ -116,10 +116,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: packaging/macos/build.sh
-      - name: Keychain and mpv control tests
+      - name: Keychain, mpv control and embedded video tests
         run: |
-          JELLYRUST_MPV="$PWD/src-tauri/target/release/bundle/macos/JellyRust.app/Contents/Resources/player/mpv.app/Contents/MacOS/mpv" \
-            cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv
+          PLAYER="$PWD/src-tauri/target/release/bundle/macos/JellyRust.app/Contents/Resources/player"
+          JELLYRUST_MPV="$PLAYER/mpv.app/Contents/MacOS/mpv" JELLYRUST_LIBMPV="$PLAYER/lib/libmpv.2.dylib" \
+            cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv real_libmpv libmpv_renders_through_opengl
       - name: Smoke test the disk image
         run: packaging/macos/smoke.sh jellyrust-*-aarch64.dmg smoke
       - uses: actions/upload-artifact@v4

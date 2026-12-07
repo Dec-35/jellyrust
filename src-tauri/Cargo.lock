@@ -1988,6 +1988,8 @@ dependencies = [
  "gtk",
  "keyring",
  "libloading",
+ "objc2",
+ "objc2-foundation",
  "reqwest",
  "serde",
  "serde_json",

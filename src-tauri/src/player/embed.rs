@@ -13,7 +13,9 @@
 //!   (`tauri.windows.conf.json`), so the video shows where the page is.
 //!   mpv's window is disabled (input goes to the page) and follows the
 //!   host's size.
-//! - macOS: not yet (`available()` is false).
+//! - macOS (WKWebView): an NSView under the web view, drawn into by
+//!   libmpv's render API through an NSOpenGLContext (`embed_macos.rs`);
+//!   the web view stops drawing its background.
 
 use std::sync::{Arc, OnceLock};
 
@@ -74,6 +76,14 @@ pub fn set_fullscreen(on: bool) {
     }
 }
 
+/// Run `f` on the main (UI) thread later, without waiting.
+#[allow(dead_code)]
+fn post_main(f: impl FnOnce() + Send + 'static) {
+    if let Some(app) = APP.get() {
+        let _ = app.run_on_main_thread(f);
+    }
+}
+
 /// Run `f` on the main (UI) thread and wait for its result.
 #[allow(dead_code)]
 async fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {
@@ -88,12 +98,50 @@ async fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> R
 
 #[cfg(target_os = "linux")]
 use linux as backend;
+#[cfg(target_os = "macos")]
+use macos as backend;
 #[cfg(windows)]
 use windows as backend;
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 use other as backend;
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+#[path = "embed_macos.rs"]
+mod macos_gl;
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    pub use super::macos_gl::{installed, video_options};
+
+    pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
+        window
+            .with_webview(|w| {
+                // SAFETY: runs on the main thread with the window's WKWebView.
+                if let Err(e) = unsafe { super::macos_gl::setup(w.inner()) } {
+                    eprintln!("[embed] {e}");
+                }
+            })
+            .map_err(|e| AppError::Player(format!("embedded video setup: {e}")))?;
+        // A paused picture is redrawn at the new size.
+        window.on_window_event(|e| {
+            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                super::macos_gl::draw();
+            }
+        });
+        Ok(())
+    }
+
+    pub async fn attach(mpv: Arc<Mpv>) -> Result<()> {
+        on_main(move || super::macos_gl::attach_main(mpv)).await?
+    }
+
+    pub async fn detach() {
+        let _ = on_main(super::macos_gl::detach_main).await;
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod other {
     use super::*;
     pub fn install(_window: &tauri::WebviewWindow) -> Result<()> {
