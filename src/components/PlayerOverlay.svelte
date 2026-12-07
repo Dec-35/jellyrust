@@ -71,19 +71,26 @@
     idleTimer = window.setTimeout(() => (idle = true), IDLE_MS);
   }
 
-  // Click on the picture: play/pause. Double click: fullscreen (the first
-  // click's pause is undone by waiting for a possible second one).
-  let clickTimer = 0;
-  function onstageclick() {
+  // Play/pause at once, shown before mpv confirms (its pause event then
+  // settles the state).
+  function togglePause() {
+    const paused = !player.paused;
+    player.paused = paused;
+    mpv("set_property", "pause", paused);
+  }
+
+  // Press on the picture: play/pause, on the press itself rather than the
+  // release. A double click toggles twice (so pause ends as it was) and
+  // goes full screen, as on YouTube.
+  function onstagedown(e: PointerEvent) {
+    if (e.button !== 0) return;
     if (menu) {
       menu = null;
       return;
     }
-    clearTimeout(clickTimer);
-    clickTimer = window.setTimeout(() => mpv("cycle", "pause"), 220);
+    togglePause();
   }
   function onstagedblclick() {
-    clearTimeout(clickTimer);
     mpv("cycle", "fullscreen");
   }
 
@@ -223,7 +230,6 @@
       window.removeEventListener("keyup", onkey, true);
       window.removeEventListener("blur", onblur);
       clearTimeout(idleTimer);
-      clearTimeout(clickTimer);
     };
   });
 </script>
@@ -232,10 +238,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="player" class:idle={!shown} onpointermove={wake} {onwheel} oncontextmenu={(e) => e.preventDefault()}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div class="stage" onclick={onstageclick} ondblclick={onstagedblclick}></div>
+    <div class="stage" onpointerdown={onstagedown} ondblclick={onstagedblclick}></div>
 
     {#if player.buffering}
-      <div class="buffering" aria-label="Loading"><LoaderCircle size={56} strokeWidth={1.5} class="spin" /></div>
+      <div class="center" aria-label="Loading"><LoaderCircle size={56} strokeWidth={1.5} class="spin" /></div>
+    {:else if player.paused}
+      <div class="center paused" aria-hidden="true"><Pause size={112} strokeWidth={1.25} fill="currentColor" /></div>
     {/if}
 
     <header class="top">
@@ -283,7 +291,7 @@
       </div>
 
       <div class="row">
-        <button class="icon-btn" onclick={() => mpv("cycle", "pause")} aria-label={player.paused ? "Play" : "Pause"}>
+        <button class="icon-btn" onclick={togglePause} aria-label={player.paused ? "Play" : "Pause"}>
           {#if player.paused}<Play size={26} fill="currentColor" />{:else}<Pause size={26} fill="currentColor" />{/if}
         </button>
         <button class="icon-btn" onclick={() => skip(-SEEK_STEP)} aria-label="Back 10 seconds" title="Back 10 seconds">
@@ -507,13 +515,25 @@
     background: var(--overlay);
   }
 
-  .buffering {
+  .center {
     position: absolute;
     inset: 0;
     display: grid;
     place-items: center;
     pointer-events: none;
     color: var(--text);
+  }
+  /* Big pause sign over the still picture, 40% see-through. */
+  .paused {
+    opacity: 0.6;
+    filter: drop-shadow(0 2px 12px rgb(0 0 0 / 0.5));
+    animation: appear var(--t-fast) ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
   }
 
   /* Seek bar: a 4px line that grows on hover; tall hit area. */
