@@ -1,5 +1,7 @@
 // Global UI mode. TV mode = fullscreen, larger UI, controller-first.
 let tv = $state(false);
+// Video is drawn under the (now see-through) window by embedded mpv.
+let playing = $state(false);
 
 export const ui = {
   get tv() {
@@ -8,6 +10,13 @@ export const ui = {
   set tv(v: boolean) {
     tv = v;
     document.documentElement.classList.toggle("tv", v);
+  },
+  get playing() {
+    return playing;
+  },
+  set playing(v: boolean) {
+    playing = v;
+    document.documentElement.classList.toggle("playing", v);
   },
 };
 

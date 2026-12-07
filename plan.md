@@ -12,6 +12,7 @@
 - **Phase 3 — done (to test).** Settings → Subtitles: size, text colour, outline size/colour, background box + opacity, vertical position, ASS "keep their style / use mine". Saved per Jellyfin user, applied live over IPC, with a preview. Delay saved per title (series for episodes), adjustable from the app or with mpv's `z`/`x`; image subtitles flagged as size/position only.
 - **Phase 4 — built, to test.** TMDB recommendations and search, TMDB detail page with Add / Interactive search via Radarr and Sonarr, download status, disk usage.
 - **v2 — in progress (branch `v2`).** Built, to test: Bazarr subtitles; design system (`docs/design-system.html`) applied app-wide; Downloads page + arrival notifications; instant start from saved home data; thumbs up/down.
+- **v2.2.2 — in progress (branch `v2.2.2`).** Embedded mpv (Linux), built, to test on hardware. Next: v2.2.3, the Windows build.
 
 ## Stack and architecture
 
@@ -97,7 +98,7 @@ No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
 
 ## v2: Polish and integration
 
-- **Embedded mpv:** render inside your window using the mpv render API, with your own overlay controls (seek bar, skip intro, up-next card). Only attempt this once v1 is stable. HDR with a compositing UI is the hardest part, and on Linux it also depends on WebKitGTK and compositor support.
+- **Embedded mpv (v2.2.2, Linux built).** At startup the webview is moved into a `gtk::Overlay` above a `gtk::GLArea` and made transparent (the layering miteiru and stremio-accru use). Playing, libmpv (loaded at runtime, `player/libmpv.rs`) draws into the GLArea with the render API: GL functions through EGL on Wayland or GLX on X11, the Wayland/X11 display passed for VA-API interop (wiring after mpv-examples' GTK sample). The page goes see-through and a full-window layer forwards pointer, buttons, wheel and keys to mpv (`mouse`, `keydown`/`keyup`), so uosc and the Skip intro / Next episode buttons work unchanged; the gamepad drives mpv too. Same JSON commands and events as the IPC window, so the rest of the player code is shared. mpv's fullscreen toggles the app window's. Settings → Playback → "Play inside the app window" (default on). **HDR plays in mpv's own window** (GTK compositing can't carry it). Left: test on AMD/Intel/NVIDIA (NVIDIA may need `WEBKIT_DISABLE_DMABUF_RENDERER=1`), Windows (child HWND or `wid`), our own overlay controls instead of uosc.
 - **Better recommendations (thumbs built).** Thumbs up/down on detail pages; right-click on TMDB cards → More like this / Not interested. Liked titles always seed recommendations ("Because you liked…" rows); not-interested titles never seed and are filtered from recommendations, Popular, More like this and search, immediately in the UI. Stored per user. Left: implicit signals (rewatches, abandonment).
 - **Subtitle extras (Bazarr: built).** Settings → Bazarr (URL + key). Movie and episode pages get a Subtitles dialog: present and missing languages from Bazarr's profile, one-click automatic search per missing language, and a provider search to pick a file. Jellyfin rescans the item afterwards (admin accounts; otherwise at the next library scan). Ids are mapped through Radarr/Sonarr. Left: per-show subtitle profiles.
 - **Skip intro and credits:** use Jellyfin's chapter or segment data.

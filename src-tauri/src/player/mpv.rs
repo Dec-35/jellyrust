@@ -1,6 +1,9 @@
-//! External mpv window controlled over JSON IPC.
+//! mpv, either as a separate window controlled over JSON IPC, or inside the
+//! app window through libmpv (see `embed`). Both speak the same JSON
+//! commands and events, so everything above the transport is shared.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::process::Stdio;
 use std::time::Duration;
@@ -10,7 +13,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, broadcast};
 
-use super::{ButtonKind, PlayRequest, Player, PlayerEvent, PlayerInfo};
+use super::libmpv::Mpv;
+use super::{ButtonKind, PlayRequest, Player, PlayerEvent, PlayerInfo, embed};
 use crate::error::{AppError, Result};
 use crate::platform;
 
@@ -19,10 +23,56 @@ type IpcWriter = tokio::net::unix::OwnedWriteHalf;
 #[cfg(windows)]
 type IpcWriter = tokio::io::WriteHalf<tokio::net::windows::named_pipe::NamedPipeClient>;
 
-struct Session {
-    child: Child,
-    endpoint: PathBuf,
-    writer: IpcWriter,
+enum Session {
+    /// mpv process with its own window.
+    Window { child: Child, endpoint: PathBuf, writer: IpcWriter },
+    /// libmpv drawing into the app window.
+    Embedded { mpv: Arc<Mpv>, events: Option<std::thread::JoinHandle<()>>, ended: Arc<AtomicBool> },
+}
+
+impl Session {
+    fn embedded(&self) -> bool {
+        matches!(self, Session::Embedded { .. })
+    }
+
+    fn alive(&mut self) -> bool {
+        match self {
+            Session::Window { child, .. } => matches!(child.try_wait(), Ok(None)),
+            Session::Embedded { ended, .. } => !ended.load(Ordering::SeqCst),
+        }
+    }
+
+    async fn command(&mut self, args: Value) -> Result<()> {
+        match self {
+            Session::Window { writer, .. } => MpvPlayer::command(writer, args).await,
+            Session::Embedded { mpv, .. } => mpv.command(&args),
+        }
+    }
+
+    /// Quit mpv and release everything.
+    async fn close(mut self) {
+        let _ = self.command(json!(["quit"])).await;
+        match self {
+            Session::Window { mut child, endpoint, .. } => {
+                let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+                #[cfg(unix)]
+                let _ = std::fs::remove_file(&endpoint);
+                #[cfg(windows)]
+                let _ = endpoint;
+            }
+            Session::Embedded { mpv, events, .. } => {
+                // Renderer first (GL thread), then the event thread, then mpv.
+                embed::detach().await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    if let Some(t) = events {
+                        let _ = t.join();
+                    }
+                    drop(mpv); // mpv_terminate_destroy once the last reference goes
+                })
+                .await;
+            }
+        }
+    }
 }
 
 pub struct MpvPlayer {
@@ -45,6 +95,45 @@ impl MpvPlayer {
     pub fn new() -> Self {
         Self { session: Mutex::new(None), events: broadcast::channel(64).0, osd_size: Arc::new(StdMutex::new((1920.0, 1080.0))) }
     }
+
+    /// Handle one message from mpv (either transport): track the OSD size,
+    /// log errors, forward player events.
+    fn handle_message(
+        v: &Value,
+        osd_size: &StdMutex<(f64, f64)>,
+        events: &broadcast::Sender<PlayerEvent>,
+        last_pos: &mut f64,
+    ) {
+        if v.get("name").and_then(Value::as_str) == Some("osd-dimensions") {
+            if let (Some(w), Some(h)) = (v["data"]["w"].as_f64(), v["data"]["h"].as_f64()) {
+                if w > 0.0 && h > 0.0 {
+                    *osd_size.lock().expect("osd lock") = (w, h);
+                }
+            }
+            return;
+        }
+        if v.get("error").is_some_and(|e| e != "success") {
+            eprintln!("[mpv] {v}");
+        }
+        if let Some(ev) = Self::parse_event(v, last_pos) {
+            if matches!(ev, PlayerEvent::FileLoaded | PlayerEvent::EndFile { .. }) {
+                eprintln!("[mpv] {ev:?}");
+                *last_pos = f64::NEG_INFINITY;
+            }
+            let _ = events.send(ev);
+        }
+    }
+
+    /// Properties both transports observe (ids are only labels).
+    const OBSERVED: [&str; 7] = [
+        "time-pos",
+        "pause",
+        "osd-dimensions",
+        "chapter-list",
+        "sub-delay",
+        "current-tracks/sub/codec",
+        "current-tracks/audio/lang",
+    ];
 
     /// Translate one mpv IPC message into a PlayerEvent.
     fn parse_event(v: &Value, last_pos: &mut f64) -> Option<PlayerEvent> {
@@ -114,40 +203,79 @@ impl MpvPlayer {
             .map_err(|e| AppError::Player(format!("cannot start mpv ({}): {e}", platform::mpv_binary().display())))?;
 
         let (reader, mut writer) = Self::connect(&endpoint).await?;
-        Self::command(&mut writer, json!(["observe_property", 1, "time-pos"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 2, "pause"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 3, "osd-dimensions"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 4, "chapter-list"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 5, "sub-delay"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 6, "current-tracks/sub/codec"])).await?;
-        Self::command(&mut writer, json!(["observe_property", 7, "current-tracks/audio/lang"])).await?;
+        for (i, name) in Self::OBSERVED.iter().enumerate() {
+            Self::command(&mut writer, json!(["observe_property", i + 1, name])).await?;
+        }
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             let mut last_pos = f64::NEG_INFINITY;
             while let Ok(Some(line)) = lines.next_line().await {
                 let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-                if v.get("name").and_then(Value::as_str) == Some("osd-dimensions") {
-                    if let (Some(w), Some(h)) = (v["data"]["w"].as_f64(), v["data"]["h"].as_f64()) {
-                        if w > 0.0 && h > 0.0 {
-                            *osd_size.lock().expect("osd lock") = (w, h);
-                        }
-                    }
-                    continue;
-                }
-                if v.get("error").is_some_and(|e| e != "success") {
-                    eprintln!("[mpv] {line}");
-                }
-                if let Some(ev) = Self::parse_event(&v, &mut last_pos) {
-                    if matches!(ev, PlayerEvent::FileLoaded | PlayerEvent::EndFile { .. }) {
-                        eprintln!("[mpv] {ev:?}");
-                        last_pos = f64::NEG_INFINITY;
-                    }
-                    let _ = events.send(ev);
-                }
+                Self::handle_message(&v, &osd_size, &events, &mut last_pos);
             }
             let _ = events.send(PlayerEvent::Exited);
         });
-        Ok(Session { child, endpoint, writer })
+        Ok(Session::Window { child, endpoint, writer })
+    }
+
+    /// libmpv inside the app window. Same config (and uosc) as the window.
+    async fn spawn_embedded(events: broadcast::Sender<PlayerEvent>, osd_size: Arc<StdMutex<(f64, f64)>>) -> Result<Session> {
+        let mpv = tokio::task::spawn_blocking(|| {
+            Mpv::new(
+                &[
+                    // libmpv defaults to no config; load ours (and uosc) like mpv does.
+                    ("config", "yes"),
+                    ("load-scripts", "yes"),
+                    ("input-default-bindings", "yes"),
+                    ("input-vo-keyboard", "no"),
+                    ("terminal", "yes"),
+                    ("msg-level", "all=warn"),
+                    ("vo", "libmpv"),
+                ],
+                // mpv.conf picks a windowed renderer (vo=gpu-next): ours wins.
+                &[("vo", "libmpv"), ("idle", "yes"), ("keep-open", "no")],
+            )
+        })
+        .await
+        .map_err(|e| AppError::Player(e.to_string()))??;
+        for (i, name) in Self::OBSERVED.iter().enumerate() {
+            mpv.observe(i as u64 + 1, name)?;
+        }
+        // The OSC's fullscreen button and the f key: drive the app window.
+        mpv.observe(100, "fullscreen")?;
+
+        let ended = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (mpv, ended) = (mpv.clone(), ended.clone());
+            std::thread::Builder::new()
+                .name("mpv-events".into())
+                .spawn(move || {
+                    let mut last_pos = f64::NEG_INFINITY;
+                    while let Some(v) = mpv.next_event() {
+                        if v.get("name").and_then(Value::as_str) == Some("fullscreen") {
+                            if let Some(on) = v.get("data").and_then(Value::as_bool) {
+                                embed::set_fullscreen(on);
+                            }
+                            continue;
+                        }
+                        Self::handle_message(&v, &osd_size, &events, &mut last_pos);
+                    }
+                    ended.store(true, Ordering::SeqCst);
+                    let _ = events.send(PlayerEvent::Exited);
+                    // Quit from inside mpv (q, uosc): take the video off screen.
+                    tauri::async_runtime::spawn(embed::detach());
+                })
+                .map_err(|e| AppError::Player(e.to_string()))?
+        };
+        if let Err(e) = embed::attach(mpv.clone()).await {
+            let _ = mpv.command(&json!(["quit"]));
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = thread.join();
+            })
+            .await;
+            return Err(e);
+        }
+        Ok(Session::Embedded { mpv, events: Some(thread), ended })
     }
 
     /// mpv creates the socket shortly after start; retry for up to 5 s.
@@ -186,16 +314,18 @@ impl MpvPlayer {
     /// Send a command to a live session; no-op when mpv isn't running.
     async fn send_if_running(&self, args: Value) -> Result<()> {
         match self.session.lock().await.as_mut() {
-            Some(s) => Self::command(&mut s.writer, args).await,
+            Some(s) => s.command(args).await,
             None => Ok(()),
         }
     }
 
-    fn cleanup(s: &Session) {
-        #[cfg(unix)]
-        let _ = std::fs::remove_file(&s.endpoint);
-        #[cfg(windows)]
-        let _ = &s.endpoint;
+    /// Forward input from the page above embedded video (mouse in OSD
+    /// pixels, mpv key names). No-op otherwise.
+    pub async fn input(&self, args: Value) -> Result<()> {
+        match self.session.lock().await.as_mut() {
+            Some(s) if s.embedded() => s.command(args).await,
+            _ => Ok(()),
+        }
     }
 }
 
@@ -206,30 +336,36 @@ impl Player for MpvPlayer {
 
     async fn play(&self, req: PlayRequest) -> Result<()> {
         let mut guard = self.session.lock().await;
-        // Drop a session whose mpv window was closed by the user.
-        if let Some(s) = guard.as_mut() {
-            if !matches!(s.child.try_wait(), Ok(None)) {
-                Self::cleanup(s);
-                *guard = None;
+        // Replace a session that ended (window closed, quit) or is the
+        // other kind than this file needs.
+        if let Some(mut s) = guard.take() {
+            if s.alive() && s.embedded() == req.embedded {
+                *guard = Some(s);
+            } else {
+                s.close().await;
             }
         }
         if guard.is_none() {
-            *guard = Some(Self::spawn(self.events.clone(), self.osd_size.clone()).await?);
+            let (events, osd) = (self.events.clone(), self.osd_size.clone());
+            *guard = Some(if req.embedded {
+                Self::spawn_embedded(events, osd).await?
+            } else {
+                Self::spawn(events, osd).await?
+            });
         }
         let s = guard.as_mut().expect("session just set");
-        let w = &mut s.writer;
-        Self::command(w, json!(["set_property", "http-header-fields", req.http_headers])).await?;
-        Self::command(w, json!(["set_property", "force-media-title", req.title])).await?;
+        s.command(json!(["set_property", "http-header-fields", req.http_headers])).await?;
+        s.command(json!(["set_property", "force-media-title", req.title])).await?;
         let start = req.start_seconds.filter(|s| *s > 0.0).map(|s| format!("{s:.3}")).unwrap_or("none".into());
-        Self::command(w, json!(["set_property", "start", start])).await?;
+        s.command(json!(["set_property", "start", start])).await?;
         // Options applied to the next loadfile.
-        Self::command(w, json!(["set_property", "sub-files", req.sub_files])).await?;
-        Self::command(w, json!(["set_property", "aid", req.audio.mpv_value()])).await?;
-        Self::command(w, json!(["set_property", "sid", req.subtitle.mpv_value()])).await?;
+        s.command(json!(["set_property", "sub-files", req.sub_files])).await?;
+        s.command(json!(["set_property", "aid", req.audio.mpv_value()])).await?;
+        s.command(json!(["set_property", "sid", req.subtitle.mpv_value()])).await?;
         for (name, value) in req.options {
-            Self::command(w, json!(["set_property", name, value])).await?;
+            s.command(json!(["set_property", name, value])).await?;
         }
-        Self::command(w, json!(["loadfile", req.url, "replace"])).await?;
+        s.command(json!(["loadfile", req.url, "replace"])).await?;
         Ok(())
     }
 
@@ -280,10 +416,8 @@ impl Player for MpvPlayer {
     }
 
     async fn stop(&self) -> Result<()> {
-        if let Some(mut s) = self.session.lock().await.take() {
-            let _ = Self::command(&mut s.writer, json!(["quit"])).await;
-            let _ = tokio::time::timeout(Duration::from_secs(2), s.child.wait()).await;
-            Self::cleanup(&s);
+        if let Some(s) = self.session.lock().await.take() {
+            s.close().await;
         }
         Ok(())
     }
@@ -452,6 +586,7 @@ mod tests {
                 subtitle: crate::player::Track::Off,
                 sub_files: Vec::new(),
                 options: Vec::new(),
+                embedded: false,
             })
             .await
             .unwrap();

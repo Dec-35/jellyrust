@@ -92,6 +92,13 @@ pub fn run() {
             });
             discover::spawn_history_sync(app.handle().clone());
             downloads::spawn_arrival_watch(app.handle().clone());
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") {
+                // Without it, everything plays in mpv's own window.
+                if let Err(e) = player::embed::install(&w) {
+                    eprintln!("[embed] {e}");
+                }
+            }
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("img", |ctx, request, responder| {
@@ -145,6 +152,8 @@ pub fn run() {
             commands::set_subtitle_style,
             commands::set_subtitle_delay,
             commands::set_trailers,
+            commands::set_embedded_player,
+            commands::player_input,
             commands::prepare_trailer,
             discover::search_missing,
             discover::set_tmdb_key,

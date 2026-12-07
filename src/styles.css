@@ -279,6 +279,16 @@ button.chip:hover { background: var(--accent-strong); }
 .error { color: var(--danger); }
 
 /* TV / couch mode (--tv): bigger everything, readable from the sofa. */
+/* Embedded playback: the window is see-through to the video below it. The
+   page stays mounted (state, scroll) but invisible; toasts still show. */
+:root.playing,
+:root.playing body {
+  background: transparent;
+}
+:root.playing #app > :not(.player-surface, .toast) {
+  visibility: hidden;
+}
+
 :root.tv {
   --pad-page: 56px;
   --card-poster: 208px;

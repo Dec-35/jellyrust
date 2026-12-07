@@ -83,6 +83,8 @@ pub struct Config {
     pub autoplay_next: Option<bool>,
     /// Play trailers in the background of detail pages (default on).
     pub trailers: Option<bool>,
+    /// Play inside the app window instead of mpv's own (default on).
+    pub embedded_player: Option<bool>,
     pub radarr: crate::arr::ArrConfig,
     pub sonarr: crate::arr::ArrConfig,
     pub bazarr_url: Option<String>,
@@ -112,6 +114,10 @@ impl Config {
 
     pub fn subtitle_delay(&self, key: &str) -> f64 {
         self.subtitle_delays.get(key).copied().unwrap_or(0.0)
+    }
+
+    pub fn embedded_player(&self) -> bool {
+        self.embedded_player.unwrap_or(true)
     }
 
     pub fn trailers(&self) -> bool {

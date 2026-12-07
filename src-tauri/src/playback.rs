@@ -211,7 +211,15 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         .map(|(index, codec)| client.subtitle_url(&item.id, &media_source_id, *index, codec).map(|u| u.to_string()))
         .collect::<Result<Vec<_>>>()?;
 
-    let style = state.config.lock().await.subtitle_style();
+    let (style, embedded_wanted) = {
+        let cfg = state.config.lock().await;
+        (cfg.subtitle_style(), cfg.embedded_player())
+    };
+    // HDR can't survive GTK compositing: those play in mpv's own window.
+    let hdr = source.media_streams.iter().any(|s| {
+        s.stream_type == "Video" && s.video_range.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("HDR"))
+    });
+    let embedded = embedded_wanted && !hdr && crate::player::embed::available();
     let events = state.player.subscribe();
     state
         .player
@@ -224,6 +232,7 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
             subtitle: plan.subtitle,
             sub_files,
             options: style.mpv_properties(),
+            embedded,
         })
         .await?;
     let markers = server_markers(&client, &item).await;

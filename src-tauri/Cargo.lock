@@ -1991,7 +1991,9 @@ name = "jellyrust"
 version = "2.2.0"
 dependencies = [
  "fastrand",
+ "gtk",
  "keyring",
+ "libloading",
  "reqwest",
  "serde",
  "serde_json",
@@ -2003,6 +2005,7 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+ "webkit2gtk",
 ]
 
 [[package]]

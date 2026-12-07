@@ -15,6 +15,8 @@
   let defaults: SubtitleStyle | null = null;
   let autoplay = $state(true);
   let trailers = $state(true);
+  let embedded = $state(true);
+  let embeddedAvailable = $state(false);
   let tmdbConfigured = $state(false);
   let radarr = $state<ArrSummary | null>(null);
   let version = $state("");
@@ -45,6 +47,8 @@
         defaults = s.defaultSubtitleStyle;
         autoplay = s.autoplayNext;
         trailers = s.trailers;
+        embedded = s.embeddedPlayer;
+        embeddedAvailable = s.embeddedAvailable;
         tmdbConfigured = s.tmdbConfigured;
         radarr = s.radarr;
         sonarr = s.sonarr;
@@ -91,6 +95,11 @@
     } finally {
       tmdbBusy = false;
     }
+  }
+
+  function setEmbedded(v: boolean) {
+    embedded = v;
+    api.setEmbeddedPlayer(v).catch((e) => toast.show(errorText(e)));
   }
 
   function setTrailers(v: boolean) {
@@ -158,6 +167,19 @@
         onclick={() => setTrailers(!trailers)}
       ></button>
     </div>
+    {#if embeddedAvailable}
+      <div class="row">
+        <span>Play inside the app window</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked={embedded}
+          aria-label="Play inside the app window"
+          onclick={() => setEmbedded(!embedded)}
+        ></button>
+      </div>
+      <p class="dim small note">HDR videos always open in mpv's own window, which keeps HDR intact.</p>
+    {/if}
   </section>
 
   <section>

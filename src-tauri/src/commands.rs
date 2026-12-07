@@ -57,6 +57,9 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
 pub struct Settings {
     autoplay_next: bool,
     trailers: bool,
+    /// Setting, and whether this system can do it at all.
+    embedded_player: bool,
+    embedded_available: bool,
     tmdb_configured: bool,
     radarr: ArrSummary,
     sonarr: ArrSummary,
@@ -92,9 +95,15 @@ impl ArrSummary {
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
-    let (autoplay_next, trailers, subtitle_style, cfg_arr) = {
+    let (autoplay_next, trailers, embedded_player, subtitle_style, cfg_arr) = {
         let cfg = state.config.lock().await;
-        (cfg.autoplay_next(), cfg.trailers(), cfg.subtitle_style(), (cfg.radarr.clone(), cfg.sonarr.clone()))
+        (
+            cfg.autoplay_next(),
+            cfg.trailers(),
+            cfg.embedded_player(),
+            cfg.subtitle_style(),
+            (cfg.radarr.clone(), cfg.sonarr.clone()),
+        )
     };
     let bazarr = BazarrSummary {
         url: state.config.lock().await.bazarr_url.clone().unwrap_or_default(),
@@ -107,6 +116,8 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
     Ok(Settings {
         autoplay_next,
         trailers,
+        embedded_player,
+        embedded_available: crate::player::embed::available(),
         tmdb_configured: crate::discover::tmdb_client(&state).await.is_some(),
         radarr: cfg_arr.0,
         sonarr: cfg_arr.1,
@@ -129,6 +140,24 @@ pub async fn set_trailers(state: State<'_, AppState>, enabled: bool) -> Result<(
     let mut cfg = state.config.lock().await;
     cfg.trailers = Some(enabled);
     cfg.save(&state.config_dir)
+}
+
+#[tauri::command]
+pub async fn set_embedded_player(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    let mut cfg = state.config.lock().await;
+    cfg.embedded_player = Some(enabled);
+    cfg.save(&state.config_dir)
+}
+
+/// Mouse and keys from the page above embedded video, as an mpv command
+/// (`mouse`, `keydown`, `keyup`, `keypress`). Ignored when not embedded.
+#[tauri::command]
+pub async fn player_input(state: State<'_, AppState>, command: Vec<serde_json::Value>) -> Result<()> {
+    const ALLOWED: [&str; 4] = ["mouse", "keydown", "keyup", "keypress"];
+    match command.first().and_then(|c| c.as_str()) {
+        Some(c) if ALLOWED.contains(&c) => state.player.input(serde_json::Value::Array(command)).await,
+        _ => Err(crate::error::AppError::Player("unsupported player input".into())),
+    }
 }
 
 /// Local path of the item's trailer, downloaded in the background on first

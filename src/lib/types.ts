@@ -151,6 +151,9 @@ export interface NowPlaying {
 export interface Settings {
   autoplayNext: boolean;
   trailers: boolean;
+  embeddedPlayer: boolean;
+  /** This system can draw video inside the window. */
+  embeddedAvailable: boolean;
   tmdbConfigured: boolean;
   radarr: ArrSummary;
   sonarr: ArrSummary;

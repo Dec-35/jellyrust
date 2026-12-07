@@ -1,6 +1,8 @@
-//! Playback behind a trait so the external-mpv implementation (v1) can be
-//! swapped for an embedded render-API player (v2).
+//! Playback behind a trait. mpv runs either in its own window (IPC) or
+//! inside the app window (libmpv render API, `embed`).
 
+pub mod embed;
+pub mod libmpv;
 pub mod mpv;
 
 use serde::Serialize;
@@ -41,6 +43,8 @@ pub struct PlayRequest {
     pub sub_files: Vec<String>,
     /// Other player options set before loading (e.g. subtitle style).
     pub options: Vec<(&'static str, Value)>,
+    /// Draw inside the app window (libmpv) instead of mpv's own window.
+    pub embedded: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

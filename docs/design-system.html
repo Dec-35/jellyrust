@@ -333,6 +333,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   <a href="#settings">Settings pages</a>
   <a href="#feedback">Feedback &amp; states</a>
   <a href="#ambient">Ambient backdrop</a>
+  <a href="#player">Video in the window</a>
   <a href="#copy">Writing</a>
   <a href="#migration">Migration</a>
   <label><input type="checkbox" onchange="document.documentElement.classList.toggle('tv', this.checked)" /> TV mode</label>
@@ -765,6 +766,16 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <li>Motion is barely perceptible: rays sway a few degrees over tens of seconds, dots rise a few px per second. 30 fps cap, paused when hidden, a still frame with reduced motion.</li>
     <li>Decoration only: <code>aria-hidden</code>, no pointer events, behind content. The header goes transparent over it until the page scrolls.</li>
     <li>Only the Search page uses it, so it stays special. Don't add backdrops elsewhere without adding them here.</li>
+  </ul>
+</section>
+
+<section class="doc-s" id="player">
+  <h2>Video inside the window</h2>
+  <p class="lead">With embedded playback, mpv draws below the window and the page turns see-through (<code>:root.playing</code>). Nothing of the app shows over the video except toasts; mpv's own controls (uosc) and its Skip intro / Next episode buttons are the player UI.</p>
+  <ul class="rules">
+    <li><code>src/components/PlayerSurface.svelte</code> covers the window and forwards pointer, wheel and keys to mpv. Don't put app UI above it; add player controls to mpv (ASS overlay) or to uosc's config.</li>
+    <li>The cursor hides after 1.5 s without movement.</li>
+    <li>Anything that must stay opaque in normal use paints its own background from <code>--bg</code>: the window itself is transparent.</li>
   </ul>
 </section>
 
