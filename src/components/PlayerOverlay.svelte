@@ -243,7 +243,9 @@
     {#if player.buffering}
       <div class="center" aria-label="Loading"><LoaderCircle size={56} strokeWidth={1.5} class="spin" /></div>
     {:else if player.paused}
-      <div class="center paused" aria-hidden="true"><Pause size={112} strokeWidth={1.25} fill="currentColor" /></div>
+      <div class="center" aria-hidden="true">
+        <div class="paused"><Pause size={72} strokeWidth={1.25} fill="currentColor" /></div>
+      </div>
     {/if}
 
     <header class="top">
@@ -523,10 +525,19 @@
     pointer-events: none;
     color: var(--text);
   }
-  /* Big pause sign over the still picture, 40% see-through. */
+  /* Big pause sign over the still picture: a white disc and the sign on
+     it, each 40% see-through, so the sign reads a little stronger where
+     the two overlap. Each has its own alpha (not a group opacity), which
+     is what keeps that layering. */
   .paused {
-    opacity: 0.6;
-    filter: drop-shadow(0 2px 12px rgb(0 0 0 / 0.5));
+    display: grid;
+    place-items: center;
+    width: 136px;
+    height: 136px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 60%, transparent);
+    color: color-mix(in srgb, var(--text) 60%, transparent);
+    box-shadow: var(--shadow-2);
     animation: appear var(--t-fast) ease-out;
   }
   @keyframes appear {
