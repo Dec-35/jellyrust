@@ -4,6 +4,7 @@
 // ("embedded-player").
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import { episodeCache } from "./episodes.svelte";
 import type { NowPlaying } from "./types";
 import { ui } from "./ui.svelte";
 
@@ -18,6 +19,8 @@ export interface Track {
   forced?: boolean;
   external?: boolean;
   "external-filename"?: string;
+  /** Stream index in the file (= Jellyfin's index for embedded tracks). */
+  "ff-index"?: number;
   "demux-channel-count"?: number;
 }
 
@@ -128,7 +131,11 @@ export function startPlayerEvents() {
       if (e.payload) player.reset();
       ui.playing = e.payload;
     }),
-    listen<NowPlaying | null>("now-playing", (e) => (player.item = e.payload)),
+    listen<NowPlaying | null>("now-playing", (e) => {
+      player.item = e.payload;
+      // Ready before the episodes menu is opened.
+      if (e.payload?.seriesId) episodeCache.prefetch(e.payload.seriesId, e.payload.seasonId);
+    }),
     listen<{ name: string; data: unknown }>("player-state", (e) => player.apply(e.payload.name, e.payload.data)),
     listen<{ kind: "next" | "skip"; fill: number | null }>("player-button", (e) => {
       const { kind, fill } = e.payload;

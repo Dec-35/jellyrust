@@ -1,10 +1,12 @@
 <script lang="ts">
   // Player controls' episode picker: opens on the playing episode's season,
   // with a level up to the list of seasons. Same popover as the track menus.
+  // Data comes from the background cache (see episodes.svelte.ts), so it's
+  // usually there before the menu opens.
   import Check from "@lucide/svelte/icons/check";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import { api, errorText } from "../lib/api";
+  import { episodeCache } from "../lib/episodes.svelte";
   import type { BaseItem } from "../lib/types";
 
   let {
@@ -14,16 +16,38 @@
     onpick,
   }: { seriesId: string; seasonId: string | null; itemId: string; onpick: (episodeId: string) => void } = $props();
 
-  let seasons = $state<BaseItem[] | null>(null);
   // Season whose episodes are listed; null = the seasons level.
-  let season = $state<BaseItem | null>(null);
-  let episodes = $state<BaseItem[] | null>(null);
-  let error = $state("");
+  let openId = $state<string | null>(null);
   let list = $state<HTMLDivElement>();
 
-  // Bring the playing episode into view once its season is listed.
+  const seasons = $derived(episodeCache.seriesId === seriesId ? episodeCache.seasons : null);
+  const season = $derived(seasons?.find((s) => s.id === openId) ?? null);
+  const episodes = $derived(openId ? (episodeCache.episodes[openId] ?? null) : null);
+  const error = $derived(episodeCache.error);
+
+  // Start on the playing episode's season (or the only one).
+  let started = false;
   $effect(() => {
-    if (!episodes || !list) return;
+    if (started) return;
+    if (seasonId) {
+      started = true;
+      openId = seasonId;
+    } else if (seasons) {
+      started = true;
+      if (seasons.length === 1) openId = seasons[0].id;
+    }
+  });
+  // Not prefetched (yet): fetch what's shown.
+  $effect(() => {
+    if (episodeCache.seriesId !== seriesId) episodeCache.prefetch(seriesId, seasonId);
+    else if (openId && !episodes) void episodeCache.load(seriesId, openId);
+  });
+
+  // Bring the playing episode into view once its season is listed.
+  let scrolled = false;
+  $effect(() => {
+    if (scrolled || !episodes || !list) return;
+    scrolled = true;
     // Scroll the list only (scrollIntoView would scroll the page behind too).
     queueMicrotask(() => {
       const row = list?.querySelector<HTMLElement>("[data-current]");
@@ -31,33 +55,18 @@
     });
   });
 
-  $effect(() => {
-    api.seasons(seriesId).then(
-      (s) => {
-        seasons = s;
-        // Start on the playing episode's season (or the only one).
-        const current = s.find((x) => x.id === seasonId) ?? (s.length === 1 ? s[0] : null);
-        if (current) open(current);
-      },
-      (e) => (error = errorText(e)),
-    );
-  });
-
   function open(s: BaseItem) {
-    season = s;
-    episodes = null;
-    api.episodes(seriesId, s.id).then(
-      (e) => season?.id === s.id && (episodes = e),
-      (e) => (error = errorText(e)),
-    );
+    openId = s.id;
   }
 </script>
 
 <div class="player-menu" role="menu" bind:this={list}>
-  {#if error}
+  {#if error && !seasons}
     <div class="pm-note">{error}</div>
+  {:else if openId && !season && !seasons}
+    <div class="pm-note">Loading…</div>
   {:else if season}
-    <button class="pm-head" onclick={() => (season = null)} aria-label="All seasons" title="All seasons">
+    <button class="pm-head" onclick={() => (openId = null)} aria-label="All seasons" title="All seasons">
       <ChevronLeft size={18} />
       <span class="pm-label">{season.name}</span>
       {#if episodes}<span class="pm-meta">{episodes.length} episodes</span>{/if}
