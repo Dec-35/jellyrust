@@ -138,7 +138,6 @@
   async function play(item: BaseItem, options?: PlayOptions) {
     try {
       await api.play(item.id, options);
-      toast.show(`Playing “${item.type === "Episode" ? `${item.seriesName} – ${item.name}` : item.name}” in mpv`, 2500);
     } catch (e) {
       toast.show(errorText(e));
     }
