@@ -643,7 +643,9 @@ mod tests {
                 audio: crate::player::Track::Auto,
                 subtitle: crate::player::Track::Off,
                 sub_files: Vec::new(),
-                options: Vec::new(),
+                // CI machines may have no sound device (Windows runners):
+                // a sound-only file would end in an error there.
+                options: vec![("ao", json!("null"))],
                 embedded: false,
             })
             .await
