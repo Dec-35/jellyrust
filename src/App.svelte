@@ -125,8 +125,8 @@
   }
 
   function open(item: BaseItem) {
-    // Seasons have no page of their own: show the series.
-    const id = item.type === "Season" && item.seriesId ? item.seriesId : item.id;
+    // Seasons and episodes have no page of their own: show the series.
+    const id = (item.type === "Season" || item.type === "Episode") && item.seriesId ? item.seriesId : item.id;
     nav.push({ name: "item", id });
   }
 

@@ -12,6 +12,7 @@
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
   import type { BaseItem, MediaStream, PlayOptions, TmdbItem } from "../lib/types";
+  import { nav } from "../lib/router.svelte";
   import { data } from "../lib/ui.svelte";
 
   let { id, onplay, onopen, onopentmdb }: {
@@ -69,6 +70,8 @@
     try {
       const it = await api.item(itemId);
       if (current !== itemId) return;
+      // Episodes have no page of their own (links from elsewhere): show the series.
+      if (it.type === "Episode" && it.seriesId) return nav.replace({ name: "item", id: it.seriesId });
       item = it;
       if (!soft) {
         const src = it.mediaSources[0];
@@ -154,10 +157,7 @@
     if (!item || !tmdbId || (item.type !== "Movie" && item.type !== "Series")) return null;
     return { mediaType: (item.type === "Movie" ? "movie" : "tv") as "movie" | "tv", tmdbId, title: item.name };
   });
-  const canFindSubs = $derived(bazarr && (item?.type === "Movie" || item?.type === "Episode"));
-  const subsTitle = $derived(
-    item?.type === "Episode" ? `${item.seriesName ?? ""} ${episodeCode(item)}`.trim() : (item?.name ?? ""),
-  );
+  const canFindSubs = $derived(bazarr && item?.type === "Movie");
   const trackName = (s: MediaStream) => s.displayTitle ?? s.title ?? s.language ?? `Track ${s.index}`;
 </script>
 
@@ -174,15 +174,10 @@
       {#key item.id}<Trailer load={() => api.prepareTrailer(item!.id)} bind:showing={trailerShowing} />{/key}
     {/if}
     <div class="head">
-      {#if item.type === "Episode" && item.seriesId}
-        <button class="link" onclick={() => onopen({ ...item!, id: item!.seriesId!, type: "Series" })}>
-          {item.seriesName}
-        </button>
-      {/if}
-      {#if logo && item.type !== "Episode"}
+      {#if logo}
         <img class="logo" src={logo} alt={item.name} />
       {:else}
-        <h1>{item.type === "Episode" ? `${episodeCode(item)} · ${item.name}` : item.name}</h1>
+        <h1>{item.name}</h1>
       {/if}
       <p class="meta">
         {#each [years(item), runtime(item.runTimeTicks), item.officialRating, item.communityRating ? `★ ${item.communityRating.toFixed(1)}` : null].filter(Boolean) as m, i (i)}
@@ -205,7 +200,7 @@
           <Play size={18} fill="currentColor" /> {playLabel}
         </button>
         {#if canFindSubs}
-          <button onclick={() => (finding = { id: item!.id, title: subsTitle })}><Captions size={18} /> Subtitles</button>
+          <button onclick={() => (finding = { id: item!.id, title: item!.name })}><Captions size={18} /> Subtitles</button>
         {/if}
         {#if tasteTarget}<TasteButtons {...tasteTarget} />{/if}
       </div>
@@ -344,8 +339,6 @@
   .head p { margin: 0; }
   .logo { max-width: min(460px, 70vw); max-height: 150px; object-fit: contain; object-position: left bottom; }
   h1 { font-size: var(--fs-hero); line-height: 1.05; margin: 0; }
-  .link { min-height: 0; background: none; padding: 0; color: var(--text-dim); font-weight: 600; align-self: flex-start; }
-  .link:hover { color: var(--text); }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .badge { font-weight: 600; }
   .badge.hdr { color: var(--warning); }
