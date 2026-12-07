@@ -285,6 +285,10 @@ button.chip:hover { background: var(--accent-strong); }
 :root.playing,
 :root.playing body {
   background: transparent;
+  /* The page keeps its size (and scroll position) underneath: no scrollbar
+     over the video. */
+  overflow: hidden;
+  scrollbar-gutter: auto;
 }
 :root.playing #app > :not(.player, .toast) {
   visibility: hidden;
