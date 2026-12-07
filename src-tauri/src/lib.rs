@@ -107,22 +107,28 @@ pub fn run() {
                 responder.respond(images::handle(&app, request).await);
             });
         })
-        // Closing the window: keep running (hidden) only while something is
-        // playing, so progress still reaches Jellyfin; otherwise quit fully.
+        // Closing the window quits the app, playback included: the window
+        // goes at once, playback stops, and the app exits once the stop has
+        // reached Jellyfin (the reporter exits on `quit_when_idle`), or after
+        // a few seconds at most.
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else { return };
-            let app = window.app_handle().clone();
-            let state = app.state::<AppState>();
             api.prevent_close();
-            if state.playing.load(SeqCst) > 0 {
+            let _ = window.hide();
+            let app = window.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<AppState>();
                 state.quit_when_idle.store(true, SeqCst);
-                let _ = window.hide();
-            } else {
-                tauri::async_runtime::spawn(async move {
-                    let _ = app.state::<AppState>().player.stop().await;
+                let playing = state.playing.load(SeqCst) > 0;
+                let _ = state.player.stop().await;
+                if playing {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                // Reopened meanwhile (second launch): keep running.
+                if app.state::<AppState>().quit_when_idle.load(SeqCst) {
                     app.exit(0);
-                });
-            }
+                }
+            });
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
