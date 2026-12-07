@@ -68,6 +68,19 @@ pub struct NowPlaying {
     pub season_id: Option<String>,
     /// Episode after this one, once known.
     pub next_id: Option<String>,
+    /// What Jellyfin knows about the subtitle files handed to mpv by URL
+    /// (mpv only sees "stream.srt").
+    pub external_subs: Vec<ExternalSubtitle>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalSubtitle {
+    /// As mpv reports it (`external-filename`).
+    pub url: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub forced: bool,
 }
 
 impl AppState {

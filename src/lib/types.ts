@@ -151,6 +151,8 @@ export interface NowPlaying {
   seasonId?: string | null;
   /** Episode after this one. */
   nextId?: string | null;
+  /** Jellyfin's info for subtitle files mpv loaded by URL. */
+  externalSubs: { url: string; language?: string | null; title?: string | null; forced: boolean }[];
 }
 
 export interface Settings {

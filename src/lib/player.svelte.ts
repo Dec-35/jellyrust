@@ -17,6 +17,7 @@ export interface Track {
   default?: boolean;
   forced?: boolean;
   external?: boolean;
+  "external-filename"?: string;
   "demux-channel-count"?: number;
 }
 
@@ -148,8 +149,21 @@ export function clock(seconds: number): string {
 
 const languages = new Intl.DisplayNames(undefined, { type: "language" });
 
-/** Readable track name: its title, else its language, else its number. */
-export function trackLabel(t: Track): string {
+/** Readable track name: its title, else its language, else its number.
+ *  Subtitle files loaded by URL take Jellyfin's language and title (mpv
+ *  only knows them as "stream.srt"). */
+export function trackLabel(track: Track): string {
+  const t = { ...track };
+  if (t.external) {
+    const info = player.item?.externalSubs?.find((s) => s.url === t["external-filename"]);
+    if (info) {
+      t.lang = info.language ?? undefined;
+      t.title = info.title ?? undefined;
+      t.forced = info.forced;
+    }
+    // A file name isn't a name.
+    if (t.title && /\.[a-z0-9]{2,4}$/i.test(t.title)) t.title = undefined;
+  }
   let lang = "";
   if (t.lang && t.lang !== "und") {
     try {

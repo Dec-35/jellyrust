@@ -14,7 +14,7 @@ use crate::error::{AppError, Result};
 use crate::jellyfin::models::{BaseItem, MediaSource};
 use crate::jellyfin::{JellyfinClient, PlaybackReport};
 use crate::player::{ButtonKind, PlayRequest, Player, PlayerEvent, Track};
-use crate::state::{AppState, NowPlaying};
+use crate::state::{AppState, ExternalSubtitle, NowPlaying};
 use crate::subtitles;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -210,6 +210,7 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         .iter()
         .map(|(index, codec)| client.subtitle_url(&item.id, &media_source_id, *index, codec).map(|u| u.to_string()))
         .collect::<Result<Vec<_>>>()?;
+    let external_subs = external_subtitles(&source, &plan, &sub_files);
 
     let (style, embedded_wanted) = {
         let cfg = state.config.lock().await;
@@ -236,8 +237,35 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         })
         .await?;
     let markers = server_markers(&client, &item).await;
-    tokio::spawn(report(app.clone(), client, events, item, media_source_id, start_seconds.unwrap_or(0.0), markers));
+    tokio::spawn(report(
+        app.clone(),
+        client,
+        events,
+        item,
+        media_source_id,
+        start_seconds.unwrap_or(0.0),
+        markers,
+        external_subs,
+    ));
     Ok(())
+}
+
+/// Jellyfin's language and title for each subtitle file given to mpv
+/// (`urls` in `plan.external_subs` order).
+fn external_subtitles(source: &MediaSource, plan: &TrackPlan, urls: &[String]) -> Vec<ExternalSubtitle> {
+    plan.external_subs
+        .iter()
+        .zip(urls)
+        .map(|((index, _), url)| {
+            let stream = source.media_streams.iter().find(|s| s.index == *index);
+            ExternalSubtitle {
+                url: url.clone(),
+                language: stream.and_then(|s| s.language.clone()).filter(|l| !l.is_empty()),
+                title: stream.and_then(|s| s.title.clone()).filter(|t| !t.is_empty()),
+                forced: stream.is_some_and(|s| s.is_forced),
+            }
+        })
+        .collect()
 }
 
 /// Where the intro and the credits are, in seconds.
@@ -437,6 +465,7 @@ async fn report<R: Runtime>(
     media_source_id: String,
     start_seconds: f64,
     markers: Markers,
+    external_subs: Vec<ExternalSubtitle>,
 ) {
     let state = app.state::<AppState>();
     let mut markers = markers;
@@ -476,6 +505,7 @@ async fn report<R: Runtime>(
         series_id: item.series_id.clone(),
         season_id: item.season_id.clone(),
         next_id: None,
+        external_subs,
     };
     let mut ticker = tokio::time::interval(TICK);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -788,6 +818,20 @@ mod tests {
             default_subtitle_stream_index: Some(-1),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn names_external_subtitles_from_jellyfin() {
+        let mut src = source();
+        src.media_streams[5].language = Some("fre".into());
+        src.media_streams[5].is_forced = true;
+        let plan = plan_tracks(&src, PlayOptions::default(), None);
+        let subs = external_subtitles(&src, &plan, &["http://s/5/Stream.srt".into()]);
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].url, "http://s/5/Stream.srt");
+        assert_eq!(subs[0].language.as_deref(), Some("fre"));
+        assert_eq!(subs[0].title, None);
+        assert!(subs[0].forced);
     }
 
     #[test]
