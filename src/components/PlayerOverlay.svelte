@@ -312,15 +312,16 @@
               <Captions size={22} />
             </button>
             {#if menu === "subs"}
-              <div class="popup" role="menu">
-                <div class="head">Subtitles</div>
-                <button role="menuitemradio" aria-checked={subOff} onclick={() => pick("subs", null)}>
-                  <span class="mark">{#if subOff}<Check size={16} />{/if}</span> Off
+              <div class="player-menu" role="menu">
+                <div class="pm-head">Subtitles</div>
+                <button role="menuitemradio" aria-checked={subOff} class:current={subOff} onclick={() => pick("subs", null)}>
+                  <span class="pm-mark">{#if subOff}<Check size={18} />{/if}</span>
+                  <span class="pm-label">Off</span>
                 </button>
                 {#each player.subs as t (t.id)}
-                  <button role="menuitemradio" aria-checked={!!t.selected} onclick={() => pick("subs", t)}>
-                    <span class="mark">{#if t.selected}<Check size={16} />{/if}</span>
-                    {trackLabel(t)}
+                  <button role="menuitemradio" aria-checked={!!t.selected} class:current={t.selected} onclick={() => pick("subs", t)}>
+                    <span class="pm-mark">{#if t.selected}<Check size={18} />{/if}</span>
+                    <span class="pm-label">{trackLabel(t)}</span>
                   </button>
                 {/each}
               </div>
@@ -341,12 +342,12 @@
               <AudioLines size={22} />
             </button>
             {#if menu === "audio"}
-              <div class="popup" role="menu">
-                <div class="head">Audio</div>
+              <div class="player-menu" role="menu">
+                <div class="pm-head">Audio</div>
                 {#each player.audio as t (t.id)}
-                  <button role="menuitemradio" aria-checked={!!t.selected} onclick={() => pick("audio", t)}>
-                    <span class="mark">{#if t.selected}<Check size={16} />{/if}</span>
-                    {trackLabel(t)}
+                  <button role="menuitemradio" aria-checked={!!t.selected} class:current={t.selected} onclick={() => pick("audio", t)}>
+                    <span class="pm-mark">{#if t.selected}<Check size={18} />{/if}</span>
+                    <span class="pm-label">{trackLabel(t)}</span>
                   </button>
                 {/each}
               </div>
@@ -555,48 +556,8 @@
     box-shadow: var(--shadow-2);
   }
 
-  /* Track menus: the design system's popover, opening upwards. */
+  /* Track and episode menus: .player-menu in styles.css. */
   .anchor {
     position: relative;
-  }
-  .popup {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    z-index: var(--z-menu);
-    min-width: 240px;
-    max-height: 60vh;
-    overflow-y: auto;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-2);
-  }
-  .head {
-    padding: 6px 10px 8px;
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    color: var(--text-dim);
-  }
-  .popup button {
-    justify-content: flex-start;
-    gap: 10px;
-    min-height: 0;
-    padding: 9px 10px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    text-align: left;
-  }
-  .popup button:hover {
-    background: var(--bg-hover);
-  }
-  .mark {
-    display: inline-flex;
-    width: 16px;
-    color: var(--accent);
   }
 </style>

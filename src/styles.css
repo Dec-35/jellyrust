@@ -290,6 +290,90 @@ button.chip:hover { background: var(--accent-strong); }
   visibility: hidden;
 }
 
+/* Player menus (episodes, subtitles, audio): the popover, opening upwards
+   from its button, with roomier rows than app menus. They're read from
+   the sofa, over video, and episode names are long. */
+.player-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--sp-3));
+  z-index: var(--z-menu);
+  width: max-content;
+  min-width: 280px;
+  max-width: min(420px, calc(100vw - 2 * var(--sp-6)));
+  max-height: min(65vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+}
+.player-menu .pm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  margin-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.player-menu button {
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+  flex: none;
+}
+.player-menu button:hover { background: var(--bg-hover); }
+.player-menu button.current { background: var(--row-hover); }
+.player-menu button.pm-head {
+  width: 100%;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--text);
+}
+.player-menu button.pm-head:hover { background: var(--bg-hover); }
+.player-menu .pm-mark {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  color: var(--accent);
+}
+.player-menu .pm-num {
+  flex: none;
+  min-width: 2ch;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.player-menu .current .pm-num { color: var(--accent); }
+.player-menu .pm-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-menu .pm-meta {
+  flex: none;
+  padding-left: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.player-menu .pm-note {
+  padding: var(--sp-3);
+  color: var(--text-dim);
+}
+
 :root.tv {
   --pad-page: 56px;
   --card-poster: 208px;

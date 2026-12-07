@@ -19,6 +19,17 @@
   let season = $state<BaseItem | null>(null);
   let episodes = $state<BaseItem[] | null>(null);
   let error = $state("");
+  let list = $state<HTMLDivElement>();
+
+  // Bring the playing episode into view once its season is listed.
+  $effect(() => {
+    if (!episodes || !list) return;
+    // Scroll the list only (scrollIntoView would scroll the page behind too).
+    queueMicrotask(() => {
+      const row = list?.querySelector<HTMLElement>("[data-current]");
+      if (list && row) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    });
+  });
 
   $effect(() => {
     api.seasons(seriesId).then(
@@ -40,39 +51,49 @@
       (e) => (error = errorText(e)),
     );
   }
-
-  const number = (e: BaseItem) => (e.indexNumber != null ? `${e.indexNumber}. ` : "");
 </script>
 
-<div class="popup" role="menu">
+<div class="player-menu" role="menu" bind:this={list}>
   {#if error}
-    <div class="note">{error}</div>
+    <div class="pm-note">{error}</div>
   {:else if season}
-    <button class="head back" onclick={() => (season = null)} aria-label="All seasons">
-      <ChevronLeft size={16} />
-      {season.name}
+    <button class="pm-head" onclick={() => (season = null)} aria-label="All seasons" title="All seasons">
+      <ChevronLeft size={18} />
+      <span class="pm-label">{season.name}</span>
+      {#if episodes}<span class="pm-meta">{episodes.length} episodes</span>{/if}
     </button>
     {#if episodes === null}
-      <div class="note">Loading…</div>
+      <div class="pm-note">Loading…</div>
     {:else}
       {#each episodes as e (e.id)}
-        <button role="menuitemradio" aria-checked={e.id === itemId} onclick={() => onpick(e.id)}>
-          <span class="mark">{#if e.id === itemId}<Check size={16} />{/if}</span>
-          <span class="name">{number(e)}{e.name}</span>
-          {#if e.userData?.played}<span class="dim small">Watched</span>{/if}
+        {@const current = e.id === itemId}
+        <button
+          role="menuitemradio"
+          aria-checked={current}
+          class:current
+          data-current={current || undefined}
+          onclick={() => !current && onpick(e.id)}
+        >
+          <span class="pm-num">{e.indexNumber ?? ""}</span>
+          <span class="pm-label">{e.name}</span>
+          {#if current}
+            <span class="pm-meta playing">Playing</span>
+          {:else if e.userData?.played}
+            <span class="pm-meta" title="Watched"><Check size={16} /></span>
+          {/if}
         </button>
       {/each}
     {/if}
   {:else}
-    <div class="head">Seasons</div>
+    <div class="pm-head">Seasons</div>
     {#if seasons === null}
-      <div class="note">Loading…</div>
+      <div class="pm-note">Loading…</div>
     {:else}
       {#each seasons as s (s.id)}
-        <button role="menuitem" onclick={() => open(s)}>
-          <span class="mark">{#if s.id === seasonId}<Check size={16} />{/if}</span>
-          <span class="name">{s.name}</span>
-          <ChevronRight size={16} />
+        <button role="menuitem" class:current={s.id === seasonId} onclick={() => open(s)}>
+          <span class="pm-label">{s.name}</span>
+          {#if s.id === seasonId}<span class="pm-meta playing">Playing</span>{/if}
+          <span class="pm-meta"><ChevronRight size={18} /></span>
         </button>
       {/each}
     {/if}
@@ -80,64 +101,15 @@
 </div>
 
 <style>
-  /* The design system's popover, opening upwards (as the track menus). */
-  .popup {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    z-index: var(--z-menu);
-    width: 340px;
-    max-height: 60vh;
-    overflow-y: auto;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-2);
+  .player-menu {
+    width: 400px;
   }
-  .head {
-    padding: 6px 10px 8px;
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    color: var(--text-dim);
-  }
-  .note {
-    padding: 9px 10px;
-    font-size: var(--fs-sm);
-    color: var(--text-dim);
-  }
-  .popup button {
-    justify-content: flex-start;
-    gap: 10px;
-    min-height: 0;
-    padding: 9px 10px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    text-align: left;
-  }
-  .popup button:hover {
-    background: var(--bg-hover);
-  }
-  .popup button.back {
-    gap: 6px;
-    color: var(--text-dim);
-  }
-  .popup button.back:hover {
-    color: var(--text);
-  }
-  .name {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .mark {
+  .pm-meta {
     display: inline-flex;
-    flex: none;
-    width: 16px;
+    align-items: center;
+  }
+  .playing {
     color: var(--accent);
+    font-weight: 600;
   }
 </style>
