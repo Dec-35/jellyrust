@@ -142,6 +142,15 @@ pub async fn set_trailers(state: State<'_, AppState>, enabled: bool) -> Result<(
     cfg.save(&state.config_dir)
 }
 
+/// Streaming quality for this and later playbacks (the player then restarts
+/// the current item at its position; see `PlayOptions::start_seconds`).
+#[tauri::command]
+pub async fn set_quality(state: State<'_, AppState>, quality: crate::quality::Quality) -> Result<()> {
+    let mut cfg = state.config.lock().await;
+    cfg.quality = Some(quality);
+    cfg.save(&state.config_dir)
+}
+
 #[tauri::command]
 pub async fn set_embedded_player(state: State<'_, AppState>, enabled: bool) -> Result<()> {
     let mut cfg = state.config.lock().await;

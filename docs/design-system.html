@@ -773,7 +773,8 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   <h2>Video player</h2>
   <p class="lead">With embedded playback mpv draws below the window and the page turns see-through (<code>:root.playing</code>). The app's own controls sit over the video (<code>src/components/PlayerOverlay.svelte</code>); nothing else of the app shows except toasts.</p>
   <ul class="rules">
-    <li>Top: Back (stops playback) and the title, on a <code>--scrim</code> gradient. Bottom, on the same gradient: seek bar, then play/pause, back/forward 10 s, next episode, volume (slider on hover), time, and on the right episodes, subtitles, audio and full screen.</li>
+    <li>Top: Back (stops playback) and the title, on a <code>--scrim</code> gradient. Bottom, on the same gradient: seek bar, then play/pause, back/forward 10 s, next episode, volume (slider on hover), time, and on the right episodes, subtitles, audio, settings and full screen.</li>
+    <li>Settings menu: "Quality" with the presets (Original · Direct play, 1080p · 20 Mbps, 1080p · 8 Mbps, 720p · 4 Mbps, 480p · 1.5 Mbps): label left, bitrate as dimmed meta right, check on the current one. Picking one restarts the item at the same position.</li>
     <li>Episodes menu: opens on the playing episode's season, scrolled to it: number column, name, "Playing" in <code>--accent</code> on the current one, a check on watched ones. The header (‹ season, episode count) goes up to the seasons list. Picking one plays it in the same player.</li>
     <li>Seek bar: 4px <code>--hairline</code> line growing to 6px on hover, played part <code>--accent</code>, buffered part <code>--text-dim</code> at 45%, chapter ticks, a thumb and a time tooltip (with the chapter name) on hover.</li>
     <li>Controls and cursor fade out after 3 s without movement while playing; they stay while paused, while a menu is open and while Skip intro / Next episode shows.</li>

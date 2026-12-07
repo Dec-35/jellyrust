@@ -85,6 +85,8 @@ pub struct Config {
     pub trailers: Option<bool>,
     /// Play inside the app window instead of mpv's own (default on).
     pub embedded_player: Option<bool>,
+    /// Streaming quality, kept from the player's settings menu.
+    pub quality: Option<crate::quality::Quality>,
     pub radarr: crate::arr::ArrConfig,
     pub sonarr: crate::arr::ArrConfig,
     pub bazarr_url: Option<String>,

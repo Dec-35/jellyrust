@@ -127,7 +127,11 @@ export interface AppInfo {
 export interface PlayOptions {
   audioIndex?: number;
   subtitleIndex?: number;
+  /** Start here instead of the resume point. */
+  startSeconds?: number;
 }
+
+export type Quality = "original" | "1080p-20" | "1080p-8" | "720p-4" | "480p-1.5";
 
 export interface SubtitleStyle {
   scale: number;
@@ -152,7 +156,12 @@ export interface NowPlaying {
   /** Episode after this one. */
   nextId?: string | null;
   /** Jellyfin's info for subtitle files mpv loaded by URL. */
-  externalSubs: { url: string; language?: string | null; title?: string | null; forced: boolean }[];
+  externalSubs: { index: number; url: string; language?: string | null; title?: string | null; forced: boolean }[];
+  quality: Quality;
+  qualities: { key: Quality; label: string; detail: string }[];
+  /** Tracks it started with (Jellyfin indexes; subtitle -1 = off). */
+  audioIndex?: number | null;
+  subtitleIndex?: number | null;
 }
 
 export interface Settings {

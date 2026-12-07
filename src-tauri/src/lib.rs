@@ -11,6 +11,7 @@ mod jellyfin;
 mod playback;
 mod requests;
 mod platform;
+mod quality;
 mod player;
 mod secrets;
 mod snapshots;
@@ -159,6 +160,7 @@ pub fn run() {
             commands::set_subtitle_delay,
             commands::set_trailers,
             commands::set_embedded_player,
+            commands::set_quality,
             commands::player_command,
             commands::prepare_trailer,
             discover::search_missing,

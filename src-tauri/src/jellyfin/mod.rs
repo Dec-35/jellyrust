@@ -458,6 +458,49 @@ impl JellyfinClient {
         u.query_pairs_mut().append_pair("static", "true").append_pair("mediaSourceId", media_source_id);
         Ok(u)
     }
+
+    /// Transcoded HLS stream (H.264 + AAC) capped at `max_height` and
+    /// `video_bitrate`, with one audio track. `burn_subtitle`: an image
+    /// subtitle stream drawn into the picture. Stopping the play session
+    /// (`report_stopped` with the same id) ends the transcode.
+    pub fn hls_url(&self, hls: &HlsRequest) -> Result<Url> {
+        let mut u = self.url(&format!("Videos/{}/master.m3u8", hls.item_id))?;
+        {
+            let mut q = u.query_pairs_mut();
+            q.append_pair("mediaSourceId", &hls.media_source_id)
+                .append_pair("deviceId", &self.device_id)
+                .append_pair("playSessionId", &hls.play_session_id)
+                .append_pair("videoCodec", "h264")
+                .append_pair("audioCodec", "aac")
+                .append_pair("maxHeight", &hls.max_height.to_string())
+                .append_pair("videoBitRate", &hls.video_bitrate.to_string())
+                .append_pair("audioBitRate", "192000")
+                .append_pair("maxAudioChannels", "6")
+                .append_pair("segmentContainer", "ts")
+                .append_pair("breakOnNonKeyFrames", "true")
+                // Copying the video would skip the bitrate cap.
+                .append_pair("allowVideoStreamCopy", "false");
+            if let Some(a) = hls.audio_index {
+                q.append_pair("audioStreamIndex", &a.to_string());
+            }
+            if let Some(s) = hls.burn_subtitle {
+                q.append_pair("subtitleStreamIndex", &s.to_string()).append_pair("subtitleMethod", "Encode");
+            }
+        }
+        Ok(u)
+    }
+}
+
+/// What `hls_url` transcodes.
+#[derive(Debug, Clone)]
+pub struct HlsRequest {
+    pub item_id: String,
+    pub media_source_id: String,
+    pub play_session_id: String,
+    pub max_height: u32,
+    pub video_bitrate: u32,
+    pub audio_index: Option<i32>,
+    pub burn_subtitle: Option<i32>,
 }
 
 /// State shared by the Sessions/Playing* reports of one playback.
@@ -506,6 +549,38 @@ mod tests {
         assert_eq!(c.url("/Items/abc").unwrap().as_str(), "https://h/jf/Items/abc");
         let s = c.stream_url("abc", "abc").unwrap();
         assert_eq!(s.as_str(), "https://h/jf/Videos/abc/stream?static=true&mediaSourceId=abc");
+    }
+
+    #[test]
+    fn hls_url_caps_and_carries_the_session() {
+        let c = JellyfinClient::new(reqwest::Client::new(), "https://h/jf", "dev").unwrap();
+        let req = HlsRequest {
+            item_id: "abc".into(),
+            media_source_id: "ms".into(),
+            play_session_id: "ps".into(),
+            max_height: 720,
+            video_bitrate: 4_000_000,
+            audio_index: Some(2),
+            burn_subtitle: Some(3),
+        };
+        let u = c.hls_url(&req).unwrap();
+        assert_eq!(u.path(), "/jf/Videos/abc/master.m3u8");
+        let q: std::collections::HashMap<_, _> = u.query_pairs().into_owned().collect();
+        for (k, v) in [
+            ("mediaSourceId", "ms"),
+            ("deviceId", "dev"),
+            ("playSessionId", "ps"),
+            ("maxHeight", "720"),
+            ("videoBitRate", "4000000"),
+            ("audioStreamIndex", "2"),
+            ("subtitleStreamIndex", "3"),
+            ("subtitleMethod", "Encode"),
+            ("allowVideoStreamCopy", "false"),
+        ] {
+            assert_eq!(q.get(k).map(String::as_str), Some(v), "{k}");
+        }
+        let plain = c.hls_url(&HlsRequest { audio_index: None, burn_subtitle: None, ..req }).unwrap();
+        assert!(!plain.as_str().contains("audioStreamIndex") && !plain.as_str().contains("subtitleMethod"));
     }
 
     #[test]

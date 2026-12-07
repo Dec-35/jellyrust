@@ -11,8 +11,9 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 
 use crate::error::{AppError, Result};
-use crate::jellyfin::models::{BaseItem, MediaSource};
-use crate::jellyfin::{JellyfinClient, PlaybackReport};
+use crate::jellyfin::models::{BaseItem, MediaSource, MediaStream};
+use crate::jellyfin::{HlsRequest, JellyfinClient, PlaybackReport};
+use crate::quality::Quality;
 use crate::player::{ButtonKind, PlayRequest, Player, PlayerEvent, Track};
 use crate::state::{AppState, ExternalSubtitle, NowPlaying};
 use crate::subtitles;
@@ -29,6 +30,8 @@ const MIN_RESUME_SECONDS: f64 = 5.0;
 pub struct PlayOptions {
     pub audio_index: Option<i32>,
     pub subtitle_index: Option<i32>,
+    /// Start here instead of Jellyfin's resume point (quality switch).
+    pub start_seconds: Option<f64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,6 +41,38 @@ pub struct TrackPlan {
     /// External subtitle streams, as (Jellyfin index, codec), in the order
     /// they are handed to mpv (after the embedded tracks).
     pub external_subs: Vec<(i32, String)>,
+    /// The choice in Jellyfin's stream indexes (`None`: left to the player;
+    /// subtitle `-1`: off).
+    pub audio_index: Option<i32>,
+    pub subtitle_index: Option<i32>,
+}
+
+/// How a transcoded (HLS) stream carries subtitles: text ones as separate
+/// files (Jellyfin extracts embedded ones too), so they stay switchable; an
+/// image one, if chosen, burned into the picture.
+#[derive(Debug, PartialEq)]
+pub struct TranscodedSubs {
+    pub files: Vec<(i32, String)>,
+    pub subtitle: Track,
+    pub burn: Option<i32>,
+}
+
+pub fn plan_transcoded_subs(source: &MediaSource, subtitle_index: Option<i32>) -> TranscodedSubs {
+    let mut subs: Vec<_> = source.media_streams.iter().filter(|s| s.stream_type == "Subtitle").collect();
+    subs.sort_by_key(|s| s.index);
+    let image = |s: &&MediaStream| s.codec.as_deref().is_some_and(subtitles::is_image_codec);
+    let files: Vec<(i32, String)> =
+        subs.iter().filter(|s| !image(s)).map(|s| (s.index, s.codec.clone().unwrap_or_default())).collect();
+    let (subtitle, burn) = match subtitle_index {
+        None => (Track::Auto, None),
+        Some(-1) => (Track::Off, None),
+        Some(i) => match files.iter().position(|(idx, _)| *idx == i) {
+            Some(p) => (Track::Id(p as i64 + 1), None),
+            None if subs.iter().any(|s| s.index == i && image(s)) => (Track::Off, Some(i)),
+            None => (Track::Auto, None),
+        },
+    };
+    TranscodedSubs { files, subtitle, burn }
 }
 
 /// ISO 639-1 (two letters, what mpv reports for many files) → 639-2/B (three,
@@ -120,11 +155,13 @@ pub fn plan_tracks(source: &MediaSource, opts: PlayOptions, language: Option<&st
     let subs_external: Vec<_> = streams.iter().filter(|s| s.stream_type == "Subtitle" && s.is_external).collect();
 
     let in_language = language.and_then(|l| audio_stream_in(source, l));
-    let audio_track = match opts.audio_index.or(in_language).or(source.default_audio_stream_index) {
+    let audio_index = opts.audio_index.or(in_language).or(source.default_audio_stream_index);
+    let subtitle_index = opts.subtitle_index.or(source.default_subtitle_stream_index);
+    let audio_track = match audio_index {
         Some(i) => audio.iter().position(|s| s.index == i).map_or(Track::Auto, |p| Track::Id(p as i64 + 1)),
         None => Track::Auto,
     };
-    let subtitle_track = match opts.subtitle_index.or(source.default_subtitle_stream_index) {
+    let subtitle_track = match subtitle_index {
         Some(-1) => Track::Off,
         Some(i) => {
             if let Some(p) = subs_embedded.iter().position(|s| s.index == i) {
@@ -141,6 +178,8 @@ pub fn plan_tracks(source: &MediaSource, opts: PlayOptions, language: Option<&st
         audio: audio_track,
         subtitle: subtitle_track,
         external_subs: subs_external.iter().map(|s| (s.index, s.codec.clone().unwrap_or_default())).collect(),
+        audio_index,
+        subtitle_index,
     }
 }
 
@@ -188,12 +227,16 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
     let client = state.client().await?;
     let item = resolve_playable(&client, &item_id).await?;
 
-    // Resume point stored by Jellyfin (ours, reported below, or another client's).
-    let start_seconds = item
-        .user_data
-        .as_ref()
-        .map(|u| u.playback_position_ticks as f64 / TICKS_PER_SECOND)
-        .filter(|s| *s > MIN_RESUME_SECONDS);
+    // Resume point stored by Jellyfin (ours, reported below, or another
+    // client's), unless the caller says where (switching quality).
+    let start_seconds = match opts.start_seconds {
+        Some(s) => Some(s).filter(|s| *s > 0.0),
+        None => item
+            .user_data
+            .as_ref()
+            .map(|u| u.playback_position_ticks as f64 / TICKS_PER_SECOND)
+            .filter(|s| *s > MIN_RESUME_SECONDS),
+    };
     let source = item.media_sources.first().cloned().unwrap_or_default();
     let media_source_id = if source.id.is_empty() { item.id.clone() } else { source.id.clone() };
     let key = subtitles::delay_key(&item);
@@ -205,32 +248,54 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
             save_audio_language(&state, &key, &lang).await;
         }
     }
-    let sub_files = plan
-        .external_subs
+    let (style, embedded_wanted, quality) = {
+        let cfg = state.config.lock().await;
+        (cfg.subtitle_style(), cfg.embedded_player(), cfg.quality.unwrap_or_default())
+    };
+    let play_session_id = uuid::Uuid::new_v4().simple().to_string();
+
+    // Direct play: the file, its embedded tracks, external subtitle files.
+    // Transcoded: Jellyfin's HLS with the chosen audio track, subtitles as
+    // files (or burned in).
+    let (url, audio, subtitle, sub_list) = match quality.limits() {
+        None => (client.stream_url(&item.id, &media_source_id)?, plan.audio, plan.subtitle, plan.external_subs.clone()),
+        Some((max_height, video_bitrate)) => {
+            let subs = plan_transcoded_subs(&source, plan.subtitle_index);
+            let url = client.hls_url(&HlsRequest {
+                item_id: item.id.clone(),
+                media_source_id: media_source_id.clone(),
+                play_session_id: play_session_id.clone(),
+                max_height,
+                video_bitrate,
+                audio_index: plan.audio_index,
+                burn_subtitle: subs.burn,
+            })?;
+            (url, Track::Auto, subs.subtitle, subs.files)
+        }
+    };
+    let sub_files = sub_list
         .iter()
         .map(|(index, codec)| client.subtitle_url(&item.id, &media_source_id, *index, codec).map(|u| u.to_string()))
         .collect::<Result<Vec<_>>>()?;
-    let external_subs = external_subtitles(&source, &plan, &sub_files);
+    let external_subs = external_subtitles(&source, &sub_list, &sub_files);
+    let choice = TrackChoice { quality, audio_index: plan.audio_index, subtitle_index: plan.subtitle_index };
 
-    let (style, embedded_wanted) = {
-        let cfg = state.config.lock().await;
-        (cfg.subtitle_style(), cfg.embedded_player())
-    };
-    // HDR can't survive GTK compositing: those play in mpv's own window.
+    // HDR can't survive GTK compositing: those play in mpv's own window
+    // (a transcode is SDR H.264).
     let hdr = source.media_streams.iter().any(|s| {
         s.stream_type == "Video" && s.video_range.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("HDR"))
     });
-    let embedded = embedded_wanted && !hdr && crate::player::embed::available();
+    let embedded = embedded_wanted && (!hdr || quality.limits().is_some()) && crate::player::embed::available();
     let events = state.player.subscribe();
     state
         .player
         .play(PlayRequest {
-            url: client.stream_url(&item.id, &media_source_id)?.to_string(),
+            url: url.to_string(),
             http_headers: vec![format!("Authorization: {}", client.auth_header())],
             title: title_of(&item),
             start_seconds,
-            audio: plan.audio,
-            subtitle: plan.subtitle,
+            audio,
+            subtitle,
             sub_files,
             options: style.mpv_properties(),
             embedded,
@@ -245,20 +310,35 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
         media_source_id,
         start_seconds.unwrap_or(0.0),
         markers,
-        external_subs,
+        Started { play_session_id, external_subs, choice },
     ));
     Ok(())
 }
 
+/// What `start` hands its reporter.
+struct Started {
+    /// Shared with the HLS URL, so stopping the session ends the transcode.
+    play_session_id: String,
+    external_subs: Vec<ExternalSubtitle>,
+    choice: TrackChoice,
+}
+
+/// Quality and tracks this playback started with.
+struct TrackChoice {
+    quality: Quality,
+    audio_index: Option<i32>,
+    subtitle_index: Option<i32>,
+}
+
 /// Jellyfin's language and title for each subtitle file given to mpv
-/// (`urls` in `plan.external_subs` order).
-fn external_subtitles(source: &MediaSource, plan: &TrackPlan, urls: &[String]) -> Vec<ExternalSubtitle> {
-    plan.external_subs
-        .iter()
+/// (`subs` as (Jellyfin index, codec), in the same order as `urls`).
+fn external_subtitles(source: &MediaSource, subs: &[(i32, String)], urls: &[String]) -> Vec<ExternalSubtitle> {
+    subs.iter()
         .zip(urls)
         .map(|((index, _), url)| {
             let stream = source.media_streams.iter().find(|s| s.index == *index);
             ExternalSubtitle {
+                index: *index,
                 url: url.clone(),
                 language: stream.and_then(|s| s.language.clone()).filter(|l| !l.is_empty()),
                 title: stream.and_then(|s| s.title.clone()).filter(|t| !t.is_empty()),
@@ -465,8 +545,9 @@ async fn report<R: Runtime>(
     media_source_id: String,
     start_seconds: f64,
     markers: Markers,
-    external_subs: Vec<ExternalSubtitle>,
+    started: Started,
 ) {
+    let Started { play_session_id, external_subs, choice } = started;
     let state = app.state::<AppState>();
     let mut markers = markers;
     let mut intro_shown = false;
@@ -476,7 +557,7 @@ async fn report<R: Runtime>(
     let mut r = PlaybackReport {
         item_id: item.id.clone(),
         media_source_id,
-        play_session_id: uuid::Uuid::new_v4().simple().to_string(),
+        play_session_id,
         position_ticks: (start_seconds * TICKS_PER_SECOND) as i64,
         is_paused: false,
     };
@@ -506,6 +587,10 @@ async fn report<R: Runtime>(
         season_id: item.season_id.clone(),
         next_id: None,
         external_subs,
+        quality: choice.quality,
+        qualities: crate::quality::Quality::presets(),
+        audio_index: choice.audio_index,
+        subtitle_index: choice.subtitle_index,
     };
     let mut ticker = tokio::time::interval(TICK);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -821,12 +906,24 @@ mod tests {
     }
 
     #[test]
+    fn transcode_keeps_text_subtitles_switchable_and_burns_images() {
+        // 3: PGS (embedded), 4: SRT (embedded), 5: SRT (external).
+        let text = plan_transcoded_subs(&source(), Some(5));
+        assert_eq!(text.files, vec![(4, "subrip".to_string()), (5, "subrip".to_string())]);
+        assert_eq!((text.subtitle, text.burn), (Track::Id(2), None));
+        assert_eq!(plan_transcoded_subs(&source(), Some(3)).subtitle, Track::Off);
+        assert_eq!(plan_transcoded_subs(&source(), Some(3)).burn, Some(3));
+        assert_eq!(plan_transcoded_subs(&source(), Some(-1)).subtitle, Track::Off);
+        assert_eq!(plan_transcoded_subs(&source(), None).subtitle, Track::Auto);
+    }
+
+    #[test]
     fn names_external_subtitles_from_jellyfin() {
         let mut src = source();
         src.media_streams[5].language = Some("fre".into());
         src.media_streams[5].is_forced = true;
         let plan = plan_tracks(&src, PlayOptions::default(), None);
-        let subs = external_subtitles(&src, &plan, &["http://s/5/Stream.srt".into()]);
+        let subs = external_subtitles(&src, &plan.external_subs, &["http://s/5/Stream.srt".into()]);
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].url, "http://s/5/Stream.srt");
         assert_eq!(subs[0].language.as_deref(), Some("fre"));
@@ -890,12 +987,12 @@ mod tests {
 
     #[test]
     fn maps_explicit_choices_to_mpv_ids() {
-        let embedded = plan_tracks(&source(), PlayOptions { audio_index: Some(1), subtitle_index: Some(4) }, None);
+        let embedded = plan_tracks(&source(), PlayOptions { audio_index: Some(1), subtitle_index: Some(4), ..Default::default() }, None);
         assert_eq!((embedded.audio, embedded.subtitle), (Track::Id(1), Track::Id(2)));
         // External subs come after the 2 embedded ones.
-        let external = plan_tracks(&source(), PlayOptions { audio_index: None, subtitle_index: Some(5) }, None);
+        let external = plan_tracks(&source(), PlayOptions { audio_index: None, subtitle_index: Some(5), ..Default::default() }, None);
         assert_eq!(external.subtitle, Track::Id(3));
-        let unknown = plan_tracks(&source(), PlayOptions { audio_index: Some(9), subtitle_index: Some(9) }, None);
+        let unknown = plan_tracks(&source(), PlayOptions { audio_index: Some(9), subtitle_index: Some(9), ..Default::default() }, None);
         assert_eq!((unknown.audio, unknown.subtitle), (Track::Auto, Track::Auto));
     }
 
@@ -910,7 +1007,7 @@ mod tests {
         assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("ja")).audio, Track::Id(2));
         assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("jpn")).audio, Track::Id(2));
         // ...an explicit choice beats both...
-        let explicit = PlayOptions { audio_index: Some(1), subtitle_index: None };
+        let explicit = PlayOptions { audio_index: Some(1), ..Default::default() };
         assert_eq!(plan_tracks(&src, explicit, Some("jpn")).audio, Track::Id(1));
         // ...and a language this file lacks falls back to the default.
         assert_eq!(plan_tracks(&src, PlayOptions::default(), Some("fre")).audio, Track::Id(1));

@@ -71,11 +71,20 @@ pub struct NowPlaying {
     /// What Jellyfin knows about the subtitle files handed to mpv by URL
     /// (mpv only sees "stream.srt").
     pub external_subs: Vec<ExternalSubtitle>,
+    /// Streaming quality of this playback, and the presets to switch to.
+    pub quality: crate::quality::Quality,
+    pub qualities: Vec<crate::quality::Preset>,
+    /// Tracks it started with, in Jellyfin's indexes (subtitle -1 = off):
+    /// a transcode only carries the audio picked here.
+    pub audio_index: Option<i32>,
+    pub subtitle_index: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalSubtitle {
+    /// Jellyfin's stream index.
+    pub index: i32,
     /// As mpv reports it (`external-filename`).
     pub url: String,
     pub language: Option<String>,

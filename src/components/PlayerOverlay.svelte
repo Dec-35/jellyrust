@@ -8,6 +8,7 @@
   import AudioLines from "@lucide/svelte/icons/audio-lines";
   import Captions from "@lucide/svelte/icons/captions";
   import Check from "@lucide/svelte/icons/check";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
   import ListVideo from "@lucide/svelte/icons/list-video";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Maximize from "@lucide/svelte/icons/maximize";
@@ -26,6 +27,7 @@
   import EpisodesMenu from "./EpisodesMenu.svelte";
   import { mpvKey } from "../lib/mpvInput";
   import { clock, mpv, player, startPlayerEvents, trackLabel, type Track } from "../lib/player.svelte";
+  import type { Quality } from "../lib/types";
   import { ui } from "../lib/ui.svelte";
 
   const IDLE_MS = 3000;
@@ -33,7 +35,7 @@
 
   let idle = $state(false);
   let idleTimer = 0;
-  let menu = $state<"episodes" | "audio" | "subs" | null>(null);
+  let menu = $state<"episodes" | "audio" | "subs" | "settings" | null>(null);
   // Seek bar: where the pointer is (0..1) and whether it's dragging.
   let hover = $state<number | null>(null);
   let dragging = $state(false);
@@ -111,6 +113,30 @@
   function pick(kind: "audio" | "subs", t: Track | null) {
     mpv("set_property", kind === "audio" ? "aid" : "sid", t ? t.id : "no");
     menu = null;
+  }
+
+  // Quality: saved, then the same item restarts where it is, with the same
+  // audio and subtitles (in Jellyfin's stream indexes).
+  async function setQuality(quality: Quality) {
+    menu = null;
+    const item = player.item;
+    if (!item || quality === item.quality) return;
+    const direct = item.quality === "original";
+    const audio = player.audio.find((t) => t.selected);
+    const sub = player.subs.find((t) => t.selected);
+    const external = sub && item.externalSubs.find((s) => s.url === sub["external-filename"]);
+    // In a transcode the audio is the one it was started with; a burned-in
+    // image subtitle isn't a track mpv knows.
+    const audioIndex = (direct ? audio?.["ff-index"] : undefined) ?? item.audioIndex ?? undefined;
+    const burned =
+      !direct && item.subtitleIndex != null && item.subtitleIndex >= 0 && !item.externalSubs.some((s) => s.index === item.subtitleIndex);
+    const subtitleIndex = external ? external.index : sub ? sub["ff-index"] : burned ? item.subtitleIndex! : -1;
+    try {
+      await api.setQuality(quality);
+      await api.play(item.itemId, { audioIndex, subtitleIndex, startSeconds: player.now(performance.now()) });
+    } catch (e) {
+      toast.show(errorText(e));
+    }
   }
 
   // Another episode replaces this one in the same player.
@@ -350,6 +376,35 @@
                   <button role="menuitemradio" aria-checked={!!t.selected} class:current={t.selected} onclick={() => pick("audio", t)}>
                     <span class="pm-mark">{#if t.selected}<Check size={18} />{/if}</span>
                     <span class="pm-label">{trackLabel(t)}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+        {#if player.item?.qualities?.length}
+          {@const item = player.item}
+          <div class="anchor">
+            <button
+              class="icon-btn"
+              class:on={menu === "settings"}
+              onclick={() => (menu = menu === "settings" ? null : "settings")}
+              aria-label="Settings"
+              title="Settings"
+              aria-haspopup="menu"
+              aria-expanded={menu === "settings"}
+            >
+              <SettingsIcon size={22} />
+            </button>
+            {#if menu === "settings"}
+              <div class="player-menu" role="menu">
+                <div class="pm-head">Quality</div>
+                {#each item.qualities as q (q.key)}
+                  {@const current = q.key === item.quality}
+                  <button role="menuitemradio" aria-checked={current} class:current onclick={() => setQuality(q.key)}>
+                    <span class="pm-mark">{#if current}<Check size={18} />{/if}</span>
+                    <span class="pm-label">{q.label}</span>
+                    <span class="pm-meta">{q.detail}</span>
                   </button>
                 {/each}
               </div>
