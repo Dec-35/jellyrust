@@ -52,6 +52,19 @@
   const buffered = $derived(duration ? Math.min((player.position + player.cached) / duration, 1) : 0);
   const subOff = $derived(!player.subs.some((t) => t.selected));
 
+  // Time display: position / length, or when it ends (24 h). Clicking
+  // switches; the choice is remembered.
+  const TIME_KEY = "player.time";
+  let showEnd = $state(localStorage.getItem(TIME_KEY) === "end");
+  function toggleTime() {
+    showEnd = !showEnd;
+    localStorage.setItem(TIME_KEY, showEnd ? "end" : "position");
+  }
+  const endsAt = $derived.by(() => {
+    const at = new Date(Date.now() + Math.max(duration - shownTime, 0) * 1000);
+    return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  });
+
   function wake() {
     idle = false;
     clearTimeout(idleTimer);
@@ -304,7 +317,18 @@
             aria-label="Volume"
           />
         </div>
-        <span class="time">{clock(shownTime)} <span class="dim">/ {clock(duration)}</span></span>
+        <button
+          class="time"
+          onclick={toggleTime}
+          title={showEnd ? "Show position" : "Show when it finishes"}
+          aria-label={showEnd ? `Finishes at ${endsAt}. Show position` : `${clock(shownTime)} of ${clock(duration)}. Show when it finishes`}
+        >
+          {#if showEnd && duration}
+            Finishes at {endsAt}
+          {:else}
+            {clock(shownTime)} <span class="dim">/ {clock(duration)}</span>
+          {/if}
+        </button>
         <span class="spacer"></span>
 
         {#if player.item?.seriesId}
@@ -575,9 +599,18 @@
   .spacer {
     flex: 1;
   }
+  /* Text button: no surface until hovered. */
   .time {
-    margin-left: var(--sp-3);
+    margin-left: var(--sp-2);
+    padding: 0 var(--sp-3);
+    gap: var(--sp-1);
+    background: none;
+    border-radius: var(--radius-pill);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .time:hover {
+    background: var(--overlay);
   }
   .volume {
     display: flex;
