@@ -270,23 +270,42 @@ mod tests {
         let mpv = Mpv::new(&[("config", "no"), ("load-scripts", "no")], &[("vo", "libmpv"), ("ao", "null"), ("idle", "yes")]).unwrap();
         // SAFETY: the context is current.
         let render = unsafe { Render::new(mpv.clone(), get_proc_address, None) }.unwrap();
+        // mpv's events, for the log if nothing shows.
+        let events = {
+            let mpv = mpv.clone();
+            std::thread::spawn(move || {
+                while let Some(v) = mpv.next_event() {
+                    eprintln!("[mpv] {v}");
+                }
+            })
+        };
         mpv.command(&json!(["loadfile", "av://lavfi:color=c=0xFF00FF:s=320x240:d=10"])).unwrap();
 
+        let finish: unsafe extern "C" fn() = f(c"glFinish");
         let deadline = Instant::now() + Duration::from_secs(20);
-        let mut pixel = [0u8; 4];
+        let (mut pixel, mut frames) = ([0u8; 4], 0);
         while Instant::now() < deadline {
-            if render.wants_frame() {
-                render.draw(fbo as i32, W, H, false);
-                // SAFETY: reading one pixel of our framebuffer.
-                unsafe { read(W / 2, H / 2, 1, 1, 0x1908, 0x1401, pixel.as_mut_ptr().cast()) };
-                if pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200 {
-                    break;
-                }
+            // Draw every pass: the current frame, or black before the first.
+            frames += render.wants_frame() as u32;
+            render.draw(fbo as i32, W, H, false);
+            // SAFETY: GL calls with the context current; mpv may have left
+            // another framebuffer bound, so read from ours.
+            unsafe {
+                finish();
+                bind_fb(0x8D40, fbo);
+                read(W / 2, H / 2, 1, 1, 0x1908, 0x1401, pixel.as_mut_ptr().cast());
+            }
+            if pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200 {
+                break;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
         drop(render);
         mpv.command(&json!(["quit"])).unwrap();
-        assert!(pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200, "rendered {pixel:?}, expected magenta");
+        let _ = events.join();
+        assert!(
+            pixel[0] > 200 && pixel[1] < 60 && pixel[2] > 200,
+            "rendered {pixel:?} after {frames} new frames, expected magenta"
+        );
     }
 }
