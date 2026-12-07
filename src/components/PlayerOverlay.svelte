@@ -244,7 +244,7 @@
       <div class="center" aria-label="Loading"><LoaderCircle size={56} strokeWidth={1.5} class="spin" /></div>
     {:else if player.paused}
       <div class="center" aria-hidden="true">
-        <div class="paused"><Pause size={72} strokeWidth={1.25} fill="currentColor" /></div>
+        <div class="paused"><Pause size={60} strokeWidth={1} fill="currentColor" /></div>
       </div>
     {/if}
 
@@ -525,23 +525,17 @@
     pointer-events: none;
     color: var(--text);
   }
-  /* Big pause sign over the still picture: a light disc and a nearly
-     opaque sign with a soft dark shadow, so it stands out on bright frames
-     as well as dark ones. (No backdrop blur: the video is drawn below the
-     page, out of its reach.) */
+  /* Big pause sign over the still picture, as on YouTube: a dark
+     see-through disc with solid white bars, readable on any frame. */
   .paused {
     display: grid;
     place-items: center;
-    width: 136px;
-    height: 136px;
+    width: 96px;
+    height: 96px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--text) 18%, transparent);
+    background: var(--overlay);
     color: var(--text);
-    box-shadow: var(--shadow-2);
     animation: appear var(--t-fast) ease-out;
-  }
-  .paused :global(svg) {
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5)) drop-shadow(0 2px 10px rgb(0 0 0 / 0.35));
   }
   @keyframes appear {
     from {
