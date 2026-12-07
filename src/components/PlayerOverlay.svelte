@@ -8,6 +8,7 @@
   import AudioLines from "@lucide/svelte/icons/audio-lines";
   import Captions from "@lucide/svelte/icons/captions";
   import Check from "@lucide/svelte/icons/check";
+  import ListVideo from "@lucide/svelte/icons/list-video";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Minimize from "@lucide/svelte/icons/minimize";
@@ -20,6 +21,9 @@
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import VolumeX from "@lucide/svelte/icons/volume-x";
   import { onMount } from "svelte";
+  import { api, errorText } from "../lib/api";
+  import { toast } from "../lib/toast.svelte";
+  import EpisodesMenu from "./EpisodesMenu.svelte";
   import { mpvKey } from "../lib/mpvInput";
   import { clock, mpv, player, startPlayerEvents, trackLabel, type Track } from "../lib/player.svelte";
   import { ui } from "../lib/ui.svelte";
@@ -29,7 +33,7 @@
 
   let idle = $state(false);
   let idleTimer = 0;
-  let menu = $state<"audio" | "subs" | null>(null);
+  let menu = $state<"episodes" | "audio" | "subs" | null>(null);
   // Seek bar: where the pointer is (0..1) and whether it's dragging.
   let hover = $state<number | null>(null);
   let dragging = $state(false);
@@ -105,6 +109,12 @@
   function pick(kind: "audio" | "subs", t: Track | null) {
     mpv("set_property", kind === "audio" ? "aid" : "sid", t ? t.id : "no");
     menu = null;
+  }
+
+  // Another episode replaces this one in the same player.
+  function playEpisode(id: string) {
+    menu = null;
+    api.play(id).catch((e) => toast.show(errorText(e)));
   }
 
   // The button reacts to Enter in mpv (bound by the app while it shows).
@@ -241,6 +251,12 @@
         <button class="icon-btn" onclick={() => skip(SEEK_STEP)} aria-label="Forward 10 seconds" title="Forward 10 seconds">
           <RotateCw size={22} />
         </button>
+        {#if player.item?.nextId}
+          {@const next = player.item.nextId}
+          <button class="icon-btn" onclick={() => playEpisode(next)} aria-label="Next episode" title="Next episode">
+            <SkipForward size={22} />
+          </button>
+        {/if}
         <div class="volume">
           <button class="icon-btn" onclick={() => mpv("cycle", "mute")} aria-label={player.muted ? "Unmute" : "Mute"}>
             {#if player.muted || player.volume === 0}<VolumeX size={22} />
@@ -263,6 +279,25 @@
         <span class="time">{clock(shownTime)} <span class="dim">/ {clock(duration)}</span></span>
         <span class="spacer"></span>
 
+        {#if player.item?.seriesId}
+          {@const item = player.item}
+          <div class="anchor">
+            <button
+              class="icon-btn"
+              class:on={menu === "episodes"}
+              onclick={() => (menu = menu === "episodes" ? null : "episodes")}
+              aria-label="Episodes"
+              title="Episodes"
+              aria-haspopup="menu"
+              aria-expanded={menu === "episodes"}
+            >
+              <ListVideo size={22} />
+            </button>
+            {#if menu === "episodes"}
+              <EpisodesMenu seriesId={item.seriesId!} seasonId={item.seasonId ?? null} itemId={item.itemId} onpick={playEpisode} />
+            {/if}
+          </div>
+        {/if}
         {#if player.subs.length}
           <div class="anchor">
             <button

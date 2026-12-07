@@ -4,6 +4,7 @@
 // ("embedded-player").
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import type { NowPlaying } from "./types";
 import { ui } from "./ui.svelte";
 
 export interface Track {
@@ -47,6 +48,8 @@ class PlayerState {
   tracks = $state<Track[]>([]);
   chapters = $state<Chapter[]>([]);
   button = $state<PlayerButton | null>(null);
+  /** What the app is playing (item, series, next episode). */
+  item = $state<NowPlaying | null>(null);
 
   audio = $derived(this.tracks.filter((t) => t.type === "audio"));
   subs = $derived(this.tracks.filter((t) => t.type === "sub"));
@@ -124,6 +127,7 @@ export function startPlayerEvents() {
       if (e.payload) player.reset();
       ui.playing = e.payload;
     }),
+    listen<NowPlaying | null>("now-playing", (e) => (player.item = e.payload)),
     listen<{ name: string; data: unknown }>("player-state", (e) => player.apply(e.payload.name, e.payload.data)),
     listen<{ kind: "next" | "skip"; fill: number | null }>("player-button", (e) => {
       const { kind, fill } = e.payload;

@@ -62,6 +62,12 @@ pub struct NowPlaying {
     pub subtitles_on: bool,
     /// It's an image (PGS/VobSub) track: only size and position apply.
     pub image_subtitles: bool,
+    /// For the player's episodes menu and Next button.
+    pub item_id: String,
+    pub series_id: Option<String>,
+    pub season_id: Option<String>,
+    /// Episode after this one, once known.
+    pub next_id: Option<String>,
 }
 
 impl AppState {

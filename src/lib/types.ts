@@ -146,6 +146,11 @@ export interface NowPlaying {
   delay: number;
   subtitlesOn: boolean;
   imageSubtitles: boolean;
+  itemId: string;
+  seriesId?: string | null;
+  seasonId?: string | null;
+  /** Episode after this one. */
+  nextId?: string | null;
 }
 
 export interface Settings {

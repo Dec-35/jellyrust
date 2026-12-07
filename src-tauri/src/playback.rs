@@ -472,6 +472,10 @@ async fn report<R: Runtime>(
         delay: 0.0,
         subtitles_on: false,
         image_subtitles: false,
+        item_id: item.id.clone(),
+        series_id: item.series_id.clone(),
+        season_id: item.season_id.clone(),
+        next_id: None,
     };
     let mut ticker = tokio::time::interval(TICK);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -516,11 +520,14 @@ async fn report<R: Runtime>(
                         let _ = state.player.set_property("sub-delay", serde_json::json!(now.delay)).await;
                         now.subtitles_on = sub_codec.is_some();
                         now.image_subtitles = sub_codec.as_deref().is_some_and(subtitles::is_image_codec);
+                        // The player's Next button needs it even without autoplay.
+                        let following = next_episode(&client, &item).await;
+                        now.next_id = following.as_ref().map(|e| e.id.clone());
                         publish_now_playing(&app, Some(now.clone())).await;
                         log("start", client.report_start(&r).await);
                         last_progress = Instant::now();
                         if autoplay {
-                            next = next_episode(&client, &item).await;
+                            next = following;
                         }
                         if !markers.complete() {
                             if let (Some(ch), Some(rt)) = (file_chapters.as_ref(), runtime) {
