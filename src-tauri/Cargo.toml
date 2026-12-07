@@ -32,6 +32,10 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-notification = "2"
 libloading = "0.9"
 
+[target.'cfg(windows)'.dependencies]
+# Embedded video: the child window mpv draws into.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Embedded video: same versions Tauri's wry/tao already pull in.
 gtk = "0.19"

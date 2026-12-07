@@ -1,40 +1,343 @@
-//! Video inside the app window.
+//! Video inside the app window, under the page: mpv draws the picture,
+//! the page above it goes see-through and draws the player controls
+//! (`PlayerOverlay.svelte`). Keys still go to mpv, so its shortcuts work as
+//! in the separate window. If a platform can't do it, playback uses mpv's
+//! own window.
 //!
-//! Linux (GTK3 + WebKitGTK): at startup the webview is moved into a
-//! `gtk::Overlay` above a `gtk::GLArea` and made transparent. During
-//! embedded playback mpv draws into the GLArea through libmpv's render API
-//! (the layering used by miteiru and stremio-accru; the GL wiring follows
-//! mpv-examples' GTK render example), while the page above it goes
-//! see-through and draws the player controls (`PlayerOverlay.svelte`).
-//! Keys still go to mpv, so its shortcuts work as in the separate window.
-//! The GLArea only exists on screen while something plays.
-//!
-//! Other platforms: not yet (`available()` is false, the separate mpv
-//! window is used).
+//! - Linux (GTK3 + WebKitGTK): at startup the webview is moved into a
+//!   `gtk::Overlay` above a `gtk::GLArea` and made transparent; mpv draws
+//!   into the GLArea through libmpv's render API (the layering used by
+//!   miteiru and stremio-accru; GL wiring after mpv-examples' GTK sample).
+//! - Windows (WebView2): a child window at the bottom of the app window's
+//!   z-order hosts mpv's own video window (`wid`); WebView2 is transparent
+//!   (`tauri.windows.conf.json`), so the video shows where the page is.
+//!   mpv's window is disabled (input goes to the page) and follows the
+//!   host's size.
+//! - macOS: not yet (`available()` is false).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use super::libmpv::Mpv;
-use crate::error::Result;
+use tauri::{Emitter, Manager};
+
+use super::libmpv::{self, Mpv};
+use crate::error::{AppError, Result};
+
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+
+/// Set up the window for embedded video. Call once, on the main thread,
+/// after the main window exists.
+pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
+    let _ = APP.set(window.app_handle().clone());
+    backend::install(window)
+}
+
+/// Embedded playback can be used: the window was set up and libmpv loads.
+pub fn available() -> bool {
+    backend::installed() && libmpv::api().is_ok()
+}
+
+/// mpv options for drawing into the app window (set after mpv's init, so
+/// they win over mpv.conf).
+pub fn video_options() -> Vec<(&'static str, String)> {
+    backend::video_options()
+}
+
+/// Show the video surface and start drawing `mpv` into it.
+pub async fn attach(mpv: Arc<Mpv>) -> Result<()> {
+    backend::attach(mpv).await?;
+    emit_value("embedded-player", true);
+    Ok(())
+}
+
+/// Take the video off screen (before mpv is destroyed).
+pub async fn detach() {
+    backend::detach().await;
+    emit_value("embedded-player", false);
+}
+
+/// Tell the page drawing the player controls.
+pub fn emit(event: &str, payload: serde_json::Value) {
+    emit_value(event, payload);
+}
+
+fn emit_value<T: serde::Serialize + Clone>(event: &str, payload: T) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(event, payload);
+    }
+}
+
+/// mpv's fullscreen property (f key, the controls' button) drives the app
+/// window.
+pub fn set_fullscreen(on: bool) {
+    if let Some(w) = APP.get().and_then(|a| a.get_webview_window("main")) {
+        let _ = w.set_fullscreen(on);
+    }
+}
+
+/// Run `f` on the main (UI) thread and wait for its result.
+#[allow(dead_code)]
+async fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    let app = APP.get().ok_or_else(|| AppError::Player("embedded video isn't set up".into()))?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f());
+    })
+    .map_err(|e| AppError::Player(e.to_string()))?;
+    rx.await.map_err(|_| AppError::Player("the main thread is gone".into()))
+}
 
 #[cfg(target_os = "linux")]
-pub use linux::{attach, available, detach, emit, install, set_fullscreen};
+use linux as backend;
+#[cfg(windows)]
+use windows as backend;
+#[cfg(not(any(target_os = "linux", windows)))]
+use other as backend;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 mod other {
     use super::*;
-    pub fn available() -> bool {
+    pub fn install(_window: &tauri::WebviewWindow) -> Result<()> {
+        Ok(())
+    }
+    pub fn installed() -> bool {
         false
     }
+    pub fn video_options() -> Vec<(&'static str, String)> {
+        Vec::new()
+    }
     pub async fn attach(_mpv: Arc<Mpv>) -> Result<()> {
-        Err(crate::error::AppError::Player("embedded playback isn't supported on this platform".into()))
+        Err(AppError::Player("embedded playback isn't supported on this platform".into()))
     }
     pub async fn detach() {}
-    pub fn set_fullscreen(_on: bool) {}
-    pub fn emit(_event: &str, _payload: serde_json::Value) {}
 }
-#[cfg(not(target_os = "linux"))]
-pub use other::{attach, available, detach, emit, set_fullscreen};
+
+#[cfg(windows)]
+mod windows {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, GetClientRect, HWND_BOTTOM, RegisterClassW, SW_HIDE, SW_SHOWNA,
+        SWP_NOACTIVATE, SetWindowPos, ShowWindow, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
+        WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_NOPARENTNOTIFY,
+    };
+
+    use super::*;
+
+    /// The app window and the child window mpv draws into (as isize).
+    static PARENT: AtomicIsize = AtomicIsize::new(0);
+    static HOST: AtomicIsize = AtomicIsize::new(0);
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        // SAFETY: default handling for our plain child window.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
+
+    pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
+        let err = |e: &dyn std::fmt::Display| AppError::Player(format!("embedded video setup: {e}"));
+        let parent = window.hwnd().map_err(|e| err(&e))?.0 as HWND;
+        let host = create_host(parent);
+        if host.is_null() {
+            return Err(err(&std::io::Error::last_os_error()));
+        }
+        PARENT.store(parent as isize, Ordering::SeqCst);
+        HOST.store(host as isize, Ordering::SeqCst);
+        place();
+        // mpv's window follows the host; the host follows the app window.
+        window.on_window_event(|e| {
+            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                place();
+            }
+        });
+        Ok(())
+    }
+
+    /// The (hidden) child window mpv draws into, covering `parent`'s client
+    /// area. Null on failure.
+    fn create_host(parent: HWND) -> HWND {
+        let class = wide("JellyRustVideo");
+        // SAFETY: plain Win32 window creation on the UI thread; the class
+        // name buffer outlives the calls that read it.
+        unsafe {
+            let instance = GetModuleHandleW(std::ptr::null());
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(host_proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: instance,
+                hIcon: std::ptr::null_mut(),
+                hCursor: std::ptr::null_mut(),
+                hbrBackground: GetStockObject(BLACK_BRUSH) as HBRUSH,
+                lpszMenuName: std::ptr::null(),
+                lpszClassName: class.as_ptr(),
+            };
+            RegisterClassW(&wc);
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(parent, &mut r);
+            CreateWindowExW(
+                WS_EX_NOPARENTNOTIFY,
+                class.as_ptr(),
+                std::ptr::null(),
+                // Disabled: clicks and keys go to the page above.
+                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_DISABLED,
+                0,
+                0,
+                r.right - r.left,
+                r.bottom - r.top,
+                parent,
+                std::ptr::null_mut(),
+                instance,
+                std::ptr::null(),
+            )
+        }
+    }
+
+    pub fn installed() -> bool {
+        HOST.load(Ordering::SeqCst) != 0
+    }
+
+    pub fn video_options() -> Vec<(&'static str, String)> {
+        vec![
+            ("wid", HOST.load(Ordering::SeqCst).to_string()),
+            ("vo", "gpu-next".into()),
+            ("gpu-api", "d3d11".into()),
+            // Bit-block transfer presentation: the picture goes through the
+            // window's own surface, which composites under the transparent
+            // WebView2 like any child window.
+            ("d3d11-flip", "no".into()),
+        ]
+    }
+
+    /// Size the host to the app window's client area, at the bottom of its
+    /// z-order (under WebView2). UI thread.
+    fn place() {
+        let (parent, host) = (PARENT.load(Ordering::SeqCst) as HWND, HOST.load(Ordering::SeqCst) as HWND);
+        if host.is_null() {
+            return;
+        }
+        // SAFETY: both windows belong to this thread.
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(parent, &mut r);
+            SetWindowPos(host, HWND_BOTTOM, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+        }
+    }
+
+    fn show(on: bool) {
+        let host = HOST.load(Ordering::SeqCst) as HWND;
+        if host.is_null() {
+            return;
+        }
+        place();
+        // SAFETY: our own window, UI thread.
+        unsafe { ShowWindow(host, if on { SW_SHOWNA } else { SW_HIDE }) };
+    }
+
+    pub async fn attach(_mpv: Arc<Mpv>) -> Result<()> {
+        // mpv was created with `wid` = the host: it draws there by itself.
+        on_main(|| show(true)).await
+    }
+
+    pub async fn detach() {
+        let _ = on_main(|| show(false)).await;
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+
+        use serde_json::{Value, json};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        };
+
+        use super::*;
+
+        /// mpv brings its video output up inside our host window, with the
+        /// options the app uses. Needs libmpv-2.dll (`JELLYRUST_LIBMPV`) and
+        /// a desktop: `cargo test -- --ignored`.
+        #[test]
+        #[ignore = "needs libmpv and a desktop"]
+        fn mpv_draws_into_the_host_window() {
+            let class = wide("STATIC");
+            // SAFETY: a plain top-level window standing in for the app's.
+            let parent = unsafe {
+                CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    0,
+                    0,
+                    640,
+                    400,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    GetModuleHandleW(std::ptr::null()),
+                    std::ptr::null(),
+                )
+            };
+            assert!(!parent.is_null(), "{}", std::io::Error::last_os_error());
+            let host = create_host(parent);
+            assert!(!host.is_null(), "{}", std::io::Error::last_os_error());
+            PARENT.store(parent as isize, Ordering::SeqCst);
+            HOST.store(host as isize, Ordering::SeqCst);
+            show(true);
+
+            let mut forced = vec![("ao", "null".to_owned()), ("idle", "yes".to_owned())];
+            forced.extend(video_options());
+            let forced: Vec<(&str, &str)> = forced.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let mpv = Mpv::new(&[("config", "no"), ("load-scripts", "no")], &forced).unwrap();
+            mpv.observe(1, "video-out-params").unwrap();
+            mpv.command(&json!(["loadfile", "av://lavfi:testsrc=duration=5:size=320x240:rate=25"])).unwrap();
+
+            let (tx, rx) = mpsc::channel();
+            let events = {
+                let mpv = mpv.clone();
+                std::thread::spawn(move || {
+                    while let Some(v) = mpv.next_event() {
+                        if tx.send(v).is_err() {
+                            break;
+                        }
+                    }
+                })
+            };
+            // Our windows belong to this thread: keep their messages flowing.
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut params = Value::Null;
+            while Instant::now() < deadline && params.is_null() {
+                // SAFETY: standard message pump for this thread's windows.
+                unsafe {
+                    let mut msg: MSG = std::mem::zeroed();
+                    while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                while let Ok(v) = rx.try_recv() {
+                    eprintln!("{v}");
+                    if v["name"] == "video-out-params" && v["data"].is_object() {
+                        params = v["data"].clone();
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            mpv.command(&json!(["quit"])).unwrap();
+            drop(rx);
+            let _ = events.join();
+            assert!(params.is_object(), "mpv's video output never came up in the host window");
+            assert_eq!(params["w"], 320);
+        }
+    }
+}
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -43,9 +346,10 @@ mod linux {
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use super::on_main;
+
     use gtk::prelude::*;
     use libloading::Library;
-    use tauri::{Emitter, Manager};
 
     use super::*;
     use crate::error::AppError;
@@ -62,11 +366,14 @@ mod linux {
     }
 
     static INSTALLED: AtomicBool = AtomicBool::new(false);
-    static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
-    /// Embedded playback can be used: the window was set up and libmpv loads.
-    pub fn available() -> bool {
-        INSTALLED.load(Ordering::SeqCst) && libmpv::api().is_ok()
+    pub fn installed() -> bool {
+        INSTALLED.load(Ordering::SeqCst)
+    }
+
+    /// mpv renders for us through the render API.
+    pub fn video_options() -> Vec<(&'static str, String)> {
+        vec![("vo", "libmpv".into())]
     }
 
     /// Put the webview over a GLArea. Call once, on the main thread, after
@@ -103,27 +410,14 @@ mod linux {
             .map_err(|e| err(&e))?;
 
         VIEW.with(|v| *v.borrow_mut() = Some(View { area, render: RefCell::new(None) }));
-        let _ = APP.set(window.app_handle().clone());
         INSTALLED.store(true, Ordering::SeqCst);
         Ok(())
     }
 
-    /// Run `f` on the GTK main thread and wait for its result.
-    async fn on_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T> {
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        gtk::glib::MainContext::default().invoke(move || {
-            let _ = tx.send(f());
-        });
-        rx.await.map_err(|_| AppError::Player("GTK main loop is gone".into()))
-    }
 
     /// Show the video surface and start drawing `mpv` into it.
     pub async fn attach(mpv: Arc<Mpv>) -> Result<()> {
-        on_main(move || attach_main(mpv)).await??;
-        if let Some(app) = APP.get() {
-            let _ = app.emit("embedded-player", true);
-        }
-        Ok(())
+        on_main(move || attach_main(mpv)).await?
     }
 
     fn attach_main(mpv: Arc<Mpv>) -> Result<()> {
@@ -173,24 +467,8 @@ mod linux {
             })
         })
         .await;
-        if let Some(app) = APP.get() {
-            let _ = app.emit("embedded-player", false);
-        }
     }
 
-    /// Tell the page drawing the player controls.
-    pub fn emit(event: &str, payload: serde_json::Value) {
-        if let Some(app) = APP.get() {
-            let _ = app.emit(event, payload);
-        }
-    }
-
-    /// mpv's fullscreen property (f key, OSC button) drives the app window.
-    pub fn set_fullscreen(on: bool) {
-        if let Some(w) = APP.get().and_then(|a| a.get_webview_window("main")) {
-            let _ = w.set_fullscreen(on);
-        }
-    }
 
     /// GLArea "render": let mpv draw into the area's framebuffer.
     fn draw(area: &gtk::GLArea) {

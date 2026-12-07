@@ -97,7 +97,6 @@ pub fn run() {
             }
             discover::spawn_history_sync(app.handle().clone());
             downloads::spawn_arrival_watch(app.handle().clone());
-            #[cfg(target_os = "linux")]
             if let Some(w) = app.get_webview_window("main") {
                 // Without it, everything plays in mpv's own window.
                 if let Err(e) = player::embed::install(&w) {

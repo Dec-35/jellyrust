@@ -187,7 +187,7 @@ impl MpvPlayer {
         #[cfg(unix)]
         let _ = std::fs::remove_file(&endpoint);
 
-        let child = Command::new(platform::mpv_binary())
+        let child = platform::no_console(&mut Command::new(platform::mpv_binary()))
             .args(platform::mpv_extra_args())
             // Stay open between files (autoplay reuses the window);
             // playback.rs closes the player when nothing follows.
@@ -245,22 +245,28 @@ impl MpvPlayer {
     /// libmpv inside the app window, with the app's own controls: same
     /// mpv.conf as the window, but no scripts (uosc) and no OSC.
     async fn spawn_embedded(events: broadcast::Sender<PlayerEvent>, osd_size: Arc<StdMutex<(f64, f64)>>) -> Result<Session> {
-        let mpv = tokio::task::spawn_blocking(|| {
-            Mpv::new(
-                &[
-                    // libmpv defaults to no config; load ours like mpv does.
-                    ("config", "yes"),
-                    // The page draws the controls: no uosc.
-                    ("load-scripts", "no"),
-                    ("input-default-bindings", "yes"),
-                    ("input-vo-keyboard", "no"),
-                    ("terminal", "yes"),
-                    ("msg-level", "all=warn"),
-                    ("vo", "libmpv"),
-                ],
-                // mpv.conf picks a windowed renderer (vo=gpu-next): ours wins.
-                &[("vo", "libmpv"), ("idle", "yes"), ("keep-open", "no"), ("osc", "no"), ("osd-bar", "no")],
-            )
+        let video = embed::video_options();
+        let mpv = tokio::task::spawn_blocking(move || {
+            let mut options = vec![
+                // libmpv defaults to no config; load ours like mpv does.
+                ("config", "yes".to_owned()),
+                // The page draws the controls: no uosc.
+                ("load-scripts", "no".to_owned()),
+                ("input-default-bindings", "yes".to_owned()),
+                ("input-vo-keyboard", "no".to_owned()),
+                ("terminal", "yes".to_owned()),
+                ("msg-level", "all=warn".to_owned()),
+            ];
+            // The bundled config folder where there's no system one.
+            options.extend(platform::libmpv_options());
+            // mpv.conf picks a windowed renderer (vo=gpu-next): ours wins.
+            let mut forced: Vec<(&str, String)> =
+                vec![("idle", "yes".into()), ("keep-open", "no".into()), ("osc", "no".into()), ("osd-bar", "no".into())];
+            forced.extend(video);
+            fn as_str<'a>(v: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+                v.iter().map(|(k, v)| (*k, v.as_str())).collect()
+            }
+            Mpv::new(&as_str(&options), &as_str(&forced))
         })
         .await
         .map_err(|e| AppError::Player(e.to_string()))??;
@@ -472,7 +478,11 @@ impl Player for MpvPlayer {
 
     async fn info(&self) -> PlayerInfo {
         let binary = platform::mpv_binary();
-        let out = Command::new(&binary).arg("--version").stdin(Stdio::null()).output().await;
+        let out = platform::no_console(&mut Command::new(platform::mpv_console_binary()))
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output()
+            .await;
         let (version, error) = match out {
             Ok(o) if o.status.success() => {
                 (String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned), None)
