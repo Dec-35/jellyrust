@@ -19,15 +19,15 @@ jobs:
     name: Tests & type-check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: System libraries (Tauri / WebKitGTK)
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
@@ -64,7 +64,7 @@ jobs:
           df -h /
           rm -rf /host/dotnet/* /host/android/* /host/ghc/* /host/toolcache/* /host/boost/*
           df -h /
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check the tag matches the app version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -79,7 +79,7 @@ jobs:
       - name: Name the bundle for the release
         if: startsWith(github.ref, 'refs/tags/v')
         run: cp jellyrust.flatpak "jellyrust-${GITHUB_REF_NAME#v}-x86_64.flatpak"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: release-flatpak
@@ -97,11 +97,11 @@ jobs:
       # heaps. Only CI needs this; the app doesn't set it.
       MVK_CONFIG_USE_MTLHEAP: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
@@ -110,7 +110,7 @@ jobs:
         with:
           workspaces: src-tauri
       # Downloads and the ffmpeg build; pins live in the script.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: packaging/macos/.cache
           key: macos-deps-aarch64-${{ hashFiles('packaging/macos/build.sh') }}
@@ -124,13 +124,13 @@ jobs:
             cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv real_libmpv libmpv_renders_through_opengl
       - name: Smoke test the disk image
         run: packaging/macos/smoke.sh jellyrust-*-aarch64.dmg smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-aarch64
           path: smoke
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           # Only tag builds are picked up by the release job.
           name: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-' || '' }}macos-aarch64
@@ -141,11 +141,11 @@ jobs:
     name: Windows installer (x64)
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
@@ -154,7 +154,7 @@ jobs:
         with:
           workspaces: src-tauri
       # Downloads; pins live in the script.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: packaging/windows/.cache
           key: windows-deps-x86_64-${{ hashFiles('packaging/windows/build.ps1') }}
@@ -169,7 +169,7 @@ jobs:
           $env:JELLYRUST_MPV = "$PWD/packaging/windows/player/mpv.exe"
           $env:JELLYRUST_LIBMPV = "$PWD/packaging/windows/player/libmpv-2.dll"
           cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv real_libmpv mpv_draws_into_the_host_window
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           # Only tag builds are picked up by the release job.
           name: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-' || '' }}windows-x86_64
@@ -184,11 +184,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: release-*
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             jellyrust-*.flatpak
