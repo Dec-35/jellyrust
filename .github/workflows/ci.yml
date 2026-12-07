@@ -3,9 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-    # Tags vX.Y.Z publish a GitHub release with the Flatpak and the macOS disk
-    # images attached; the app's update check (src-tauri/src/updates.rs) looks
-    # there.
+    # Tags vX.Y.Z publish a GitHub release with the Flatpak, the macOS disk
+    # images and the Windows installer attached; the app's update check
+    # (src-tauri/src/updates.rs) looks there.
     tags: ['v*']
   pull_request:
 
@@ -135,10 +135,49 @@ jobs:
           path: jellyrust-*-aarch64.dmg
           if-no-files-found: error
 
+  windows:
+    name: Windows installer (x64)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # Downloads; pins live in the script.
+      - uses: actions/cache@v4
+        with:
+          path: packaging/windows/.cache
+          key: windows-deps-x86_64-${{ hashFiles('packaging/windows/build.ps1') }}
+      - run: pnpm install --frozen-lockfile
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build the installer
+        shell: pwsh
+        run: packaging/windows/build.ps1
+      - name: Credential Manager, mpv and embedded video tests
+        shell: pwsh
+        run: |
+          $env:JELLYRUST_MPV = "$PWD/packaging/windows/player/mpv.exe"
+          $env:JELLYRUST_LIBMPV = "$PWD/packaging/windows/player/libmpv-2.dll"
+          cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv real_libmpv mpv_draws_into_the_host_window
+      - uses: actions/upload-artifact@v4
+        with:
+          # Only tag builds are picked up by the release job.
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-' || '' }}windows-x86_64
+          path: jellyrust-*-x86_64-setup.exe
+          if-no-files-found: error
+
   release:
     name: Publish the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, flatpak, macos]
+    needs: [check, flatpak, macos, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -152,5 +191,6 @@ jobs:
           files: |
             jellyrust-*.flatpak
             jellyrust-*.dmg
+            jellyrust-*-setup.exe
           fail_on_unmatched_files: true
           generate_release_notes: true

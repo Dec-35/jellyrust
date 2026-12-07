@@ -29,6 +29,60 @@ fn mac_player_dir() -> Option<PathBuf> {
     Some(mac_resources()?.join("player")).filter(|d| d.is_dir())
 }
 
+/// The player stack next to the Windows app (see `packaging/windows/build.ps1`):
+///   mpv.exe, libmpv-2.dll   mpv and the library for embedded video
+///   portable_config/        mpv.conf + uosc (mpv.exe reads it by itself)
+///   bin/                    yt-dlp, deno and ffmpeg for trailers
+fn windows_player_dir() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("player")).filter(|d| d.is_dir())
+}
+
+/// Bundled mpv config folder, where there is no system one (macOS, Windows).
+fn bundled_mpv_config() -> Option<PathBuf> {
+    mac_player_dir().map(|d| d.join("config")).or_else(|| windows_player_dir().map(|d| d.join("portable_config")))
+}
+
+/// The user's own mpv.conf overrides, in the settings folder.
+fn user_mpv_conf() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?)
+    } else {
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
+    };
+    Some(base.join("jellyrust/mpv/mpv.conf")).filter(|p| p.is_file())
+}
+
+/// libmpv to load for embedded video: the bundled copy first, then the
+/// system's by name.
+pub fn libmpv_candidates(names: &[&str]) -> Vec<std::ffi::OsString> {
+    let mut out = Vec::new();
+    if let Some(p) = std::env::var_os("JELLYRUST_LIBMPV") {
+        out.push(p);
+    }
+    if let Some(dir) = windows_player_dir() {
+        out.extend(names.iter().map(|n| dir.join(n).into_os_string()));
+    }
+    out.extend(names.iter().map(|n| n.into()));
+    out
+}
+
+/// Options for libmpv (embedded video) where mpv's config isn't in a system
+/// folder: the bundled config, then the user's overrides.
+pub fn libmpv_options() -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    if let Some(dir) = bundled_mpv_config() {
+        out.push(("config-dir", dir.display().to_string()));
+    }
+    if let Some(user) = user_mpv_conf() {
+        out.push(("include", user.display().to_string()));
+    }
+    out
+}
+
 /// mpv binary: `JELLYRUST_MPV` override, then the copy bundled in the Flatpak
 /// or macOS app, then `mpv` from PATH (host dev builds).
 pub fn mpv_binary() -> PathBuf {
@@ -41,18 +95,10 @@ pub fn mpv_binary() -> PathBuf {
     if let Some(dir) = mac_player_dir() {
         return dir.join("mpv.app/Contents/MacOS/mpv");
     }
-    #[cfg(windows)]
-    {
-        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-            let bundled = dir.join("mpv").join("mpv.exe");
-            if bundled.exists() {
-                return bundled;
-            }
-        }
-        return "mpv.exe".into();
+    if let Some(dir) = windows_player_dir() {
+        return dir.join("mpv.exe");
     }
-    #[allow(unreachable_code)]
-    "mpv".into()
+    if cfg!(windows) { "mpv.exe".into() } else { "mpv".into() }
 }
 
 /// Extra mpv arguments for the macOS app, which has no system config folder
@@ -60,6 +106,10 @@ pub fn mpv_binary() -> PathBuf {
 /// mpv's writes out of the (signed) app, then apply the user's own overrides
 /// from `<settings folder>/mpv/mpv.conf`.
 pub fn mpv_extra_args() -> Vec<String> {
+    if windows_player_dir().is_some() {
+        // mpv.exe reads portable_config next to it; add the user's overrides.
+        return user_mpv_conf().map(|u| vec![format!("--include={}", u.display())]).unwrap_or_default();
+    }
     let (Some(dir), Some(home)) = (mac_player_dir(), std::env::var_os("HOME").map(PathBuf::from)) else {
         return Vec::new();
     };
@@ -78,12 +128,32 @@ pub fn mpv_extra_args() -> Vec<String> {
     args
 }
 
-/// `PATH` for yt-dlp in the macOS app, so it finds the bundled deno and
-/// ffmpeg (apps started from Finder get a minimal `PATH`). `None` elsewhere.
+/// `PATH` for yt-dlp in the macOS and Windows apps, so it finds the bundled
+/// deno and ffmpeg (apps started from Finder get a minimal `PATH`). `None`
+/// elsewhere.
 pub fn ytdlp_path_env() -> Option<std::ffi::OsString> {
-    let mut paths = vec![mac_player_dir()?.join("bin")];
+    let mut paths = vec![mac_player_dir().or_else(windows_player_dir)?.join("bin")];
     paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
     std::env::join_paths(paths).ok()
+}
+
+/// Run a helper without a console window popping up (Windows: yt-dlp and
+/// mpv.com are console programs). No-op elsewhere.
+pub fn no_console(cmd: &mut tokio::process::Command) -> &mut tokio::process::Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// mpv for `--version`: on Windows mpv.exe is a GUI program that prints
+/// nothing; the console wrapper mpv.com next to it does.
+pub fn mpv_console_binary() -> PathBuf {
+    let mpv = mpv_binary();
+    let com = mpv.with_extension("com");
+    if cfg!(windows) && com.is_file() { com } else { mpv }
 }
 
 /// yt-dlp (trailers): `JELLYRUST_YTDLP` override, the bundled copy, else PATH.
@@ -96,6 +166,9 @@ pub fn ytdlp_binary() -> PathBuf {
     }
     if let Some(dir) = mac_player_dir() {
         return dir.join("bin/yt-dlp");
+    }
+    if let Some(dir) = windows_player_dir() {
+        return dir.join("bin").join("yt-dlp.exe");
     }
     "yt-dlp".into()
 }

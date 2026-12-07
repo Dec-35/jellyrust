@@ -5,6 +5,9 @@
 //! Commands and events cross this boundary as the same JSON values mpv's
 //! IPC uses, so the rest of the player code doesn't care which transport
 //! it talks to. Only the handful of entry points the app needs are bound.
+//! The render API is only used where the app draws the video itself
+//! (Linux, macOS); on Windows mpv draws into a window it is given.
+#![cfg_attr(windows, allow(dead_code))]
 
 use std::ffi::{CStr, CString, c_char, c_double, c_int, c_void};
 use std::sync::{Arc, OnceLock};
@@ -154,10 +157,10 @@ const LIB_NAMES: &[&str] = &["libmpv.2.dylib", "libmpv.dylib"];
 
 impl Api {
     fn load() -> std::result::Result<Self, String> {
-        let lib = LIB_NAMES
+        let lib = crate::platform::libmpv_candidates(LIB_NAMES)
             .iter()
             // SAFETY: loading libmpv runs its (well-behaved) initialisers.
-            .find_map(|n| unsafe { Library::new(*n) }.ok())
+            .find_map(|n| unsafe { Library::new(n) }.ok())
             .ok_or_else(|| format!("libmpv not found ({})", LIB_NAMES.join(", ")))?;
         macro_rules! sym {
             ($name:literal) => {

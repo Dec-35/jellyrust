@@ -18,3 +18,9 @@ vite.config.ts.timestamp-*
 
 # IDE
 .idea/
+
+# Windows build downloads, player stack and installers
+/packaging/windows/.cache/
+/packaging/windows/player/
+/src-tauri/player/
+*-setup.exe

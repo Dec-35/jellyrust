@@ -129,6 +129,7 @@ impl Trailers {
         let tmp = self.dir.join("partial");
         tokio::fs::create_dir_all(&tmp).await?;
         let mut cmd = Command::new(platform::ytdlp_binary());
+        platform::no_console(&mut cmd);
         if let Some(path) = platform::ytdlp_path_env() {
             cmd.env("PATH", path);
         }
