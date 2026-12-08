@@ -77,12 +77,17 @@
     });
   });
 
-  // The Search page's backdrop shows through the header until you scroll.
+  // The header is clear (no fade, no blur) until the page scrolls under it.
   let atTop = $state(true);
+  const onScroll = () => (atTop = window.scrollY < 8);
   onMount(() => {
-    const onScroll = () => (atTop = window.scrollY < 8);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  });
+  // A new page may open scrolled (restored position).
+  $effect(() => {
+    void nav.route;
+    requestAnimationFrame(onScroll);
   });
 
   // Header Downloads button: shown once Radarr/Sonarr is set up, with the
@@ -193,7 +198,7 @@
   <Login onlogin={(s) => (session = s)} />
 {:else}
   {@const route = nav.route}
-  <nav class:clear={route.name === "search" && atTop}>
+  <nav class:clear={atTop}>
     {#if nav.canBack}
       <button class="icon-btn" onclick={nav.back} aria-label="Back"><ArrowLeft size={20} /></button>
     {/if}
