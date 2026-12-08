@@ -14,8 +14,9 @@
 //!   mpv's window is disabled (input goes to the page) and follows the
 //!   host's size.
 //! - macOS (WKWebView): an NSView under the web view, drawn into by
-//!   libmpv's render API through an NSOpenGLContext (`embed_macos.rs`);
-//!   the web view stops drawing its background.
+//!   libmpv's render API through a CAOpenGLLayer (`embed_macos.rs`); the
+//!   web view stops drawing its background. HDR video turns the layer to
+//!   BT.2100 PQ on screens with EDR.
 
 use std::sync::{Arc, OnceLock};
 
@@ -55,6 +56,12 @@ pub async fn attach(mpv: Arc<Mpv>) -> Result<()> {
 pub async fn detach() {
     backend::detach().await;
     emit_value("embedded-player", false);
+}
+
+/// The playing video's transfer function changed (mpv `video-params/gamma`,
+/// "pq" and "hlg" are HDR): the video surface follows where it has to.
+pub fn video_gamma(gamma: &str) {
+    backend::video_gamma(gamma);
 }
 
 /// Tell the page drawing the player controls.
@@ -112,7 +119,7 @@ mod macos_gl;
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
-    pub use super::macos_gl::{installed, video_options};
+    pub use super::macos_gl::{installed, video_gamma, video_options};
 
     pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
         window
@@ -157,6 +164,7 @@ mod other {
         Err(AppError::Player("embedded playback isn't supported on this platform".into()))
     }
     pub async fn detach() {}
+    pub fn video_gamma(_gamma: &str) {}
 }
 
 #[cfg(windows)]
@@ -250,6 +258,9 @@ mod windows {
     pub fn installed() -> bool {
         HOST.load(Ordering::SeqCst) != 0
     }
+
+    /// mpv switches the swap chain to the video's colour space itself.
+    pub fn video_gamma(_gamma: &str) {}
 
     pub fn video_options() -> Vec<(&'static str, String)> {
         vec![
@@ -430,6 +441,9 @@ mod linux {
     pub fn installed() -> bool {
         INSTALLED.load(Ordering::SeqCst)
     }
+
+    /// The GLArea is SDR: mpv tone-maps.
+    pub fn video_gamma(_gamma: &str) {}
 
     /// mpv renders for us through the render API.
     pub fn video_options() -> Vec<(&'static str, String)> {

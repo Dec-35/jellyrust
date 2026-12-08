@@ -298,6 +298,11 @@ impl MpvPlayer {
                     let mut last_emit = std::time::Instant::now();
                     while let Some(v) = mpv.next_event() {
                         Self::emit_ui_state(&v, &mut last_emit);
+                        if v.get("event").and_then(Value::as_str) == Some("property-change")
+                            && v.get("name").and_then(Value::as_str) == Some("video-params/gamma")
+                        {
+                            embed::video_gamma(v.get("data").and_then(Value::as_str).unwrap_or(""));
+                        }
                         if v.get("name").and_then(Value::as_str) == Some("fullscreen") {
                             if let Some(on) = v.get("data").and_then(Value::as_bool) {
                                 embed::set_fullscreen(on);
