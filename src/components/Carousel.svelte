@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Hover chevrons over a horizontal list. Mouse only: keyboard and gamepad
-  // already scroll the list by moving focus.
+  // Hover chevrons over a horizontal list, which never shows a scrollbar.
+  // Mouse only: keyboard and gamepad already scroll the list by moving focus.
   import type { Snippet } from "svelte";
 
   let { enabled = true, children }: { enabled?: boolean; children: Snippet } = $props();
@@ -55,8 +55,8 @@
 
 <style>
   .carousel { position: relative; }
-  .enabled :global(.scroller) { scrollbar-width: none; }
-  .enabled :global(.scroller::-webkit-scrollbar) { display: none; }
+  .carousel > :global(:first-child) { scrollbar-width: none; }
+  .carousel > :global(:first-child::-webkit-scrollbar) { display: none; }
   button.arrow {
     position: absolute;
     top: 0;

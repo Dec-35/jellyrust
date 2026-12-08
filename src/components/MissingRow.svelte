@@ -6,7 +6,7 @@
   import { taste } from "../lib/taste.svelte";
   import type { TmdbItem } from "../lib/types";
 
-  let { title, items, onactivate, actions, always = false, arrows = false }: {
+  let { title, items, onactivate, actions, always = false }: {
     title: string;
     items: TmdbItem[];
     onactivate: (item: TmdbItem) => void;
@@ -14,8 +14,6 @@
     actions?: Snippet;
     /** Render even while empty (e.g. while switching a toggle). */
     always?: boolean;
-    /** Hover chevrons that scroll the list. */
-    arrows?: boolean;
   } = $props();
 
   const shown = $derived(items.filter((i) => !taste.isHidden(i)));
@@ -27,7 +25,7 @@
       <h2>{title}</h2>
       {#if actions}{@render actions()}{/if}
     </div>
-    <Carousel enabled={arrows}>
+    <Carousel>
       <div class="scroller">
         {#each shown as item (`${item.mediaType}-${item.tmdbId}`)}
           <MissingCard {item} {onactivate} />
@@ -49,6 +47,5 @@
     padding: var(--focus-room) var(--pad-page);
     margin: calc(6px - var(--focus-room)) 0 calc(10px - var(--focus-room));
     scroll-padding: 0 var(--pad-page);
-    scrollbar-width: thin;
   }
 </style>

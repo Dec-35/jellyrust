@@ -117,8 +117,8 @@
   {/if}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
   <div class="rows">
-  <Row arrows title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
-  <Row arrows title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  <Row title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
+  <Row title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
   {#snippet windowToggle()}
     <div class="toggle sm" role="group" aria-label="Popular period">
       {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
@@ -129,13 +129,13 @@
     </div>
   {/snippet}
   {#each recs.slice(0, 1) as row (row.title)}
-    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
   {#if trendingLoaded}
-    <MissingRow arrows title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
+    <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
   {/if}
   {#each recs.slice(1) as row (row.title)}
-    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
   </div>
 {/if}

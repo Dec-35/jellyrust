@@ -11,6 +11,7 @@
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import { onMount } from "svelte";
+  import Carousel from "../components/Carousel.svelte";
   import MissingRow from "../components/MissingRow.svelte";
   import ReleasePicker from "../components/ReleasePicker.svelte";
   import Trailer from "../components/Trailer.svelte";
@@ -169,18 +170,20 @@
   {#if details.cast.length}
     <section class="people">
       <h2>Cast</h2>
-      <div class="scroller">
-        {#each details.cast as p, i (i)}
-          {@const src = tmdbPoster(p.profile, 120)}
-          <div class="person">
-            <div class="face">
-              {#if src}<img {src} alt="" loading="lazy" />{:else}<User size={32} strokeWidth={1.25} />{/if}
+      <Carousel>
+        <div class="scroller">
+          {#each details.cast as p, i (i)}
+            {@const src = tmdbPoster(p.profile, 120)}
+            <div class="person">
+              <div class="face">
+                {#if src}<img {src} alt="" loading="lazy" />{:else}<User size={32} strokeWidth={1.25} />{/if}
+              </div>
+              <div class="small name">{p.name}</div>
+              {#if p.character}<div class="dim tiny">{p.character}</div>{/if}
             </div>
-            <div class="small name">{p.name}</div>
-            {#if p.character}<div class="dim tiny">{p.character}</div>{/if}
-          </div>
-        {/each}
-      </div>
+          {/each}
+        </div>
+      </Carousel>
     </section>
   {/if}
 
@@ -253,7 +256,7 @@
 
   .people h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-3); padding: 0 var(--pad-page); }
   .people { margin-bottom: var(--sp-6); }
-  .scroller { display: flex; gap: var(--gap); overflow-x: auto; padding: 6px var(--pad-page) 10px; scrollbar-width: thin; }
+  .scroller { display: flex; gap: var(--gap); overflow-x: auto; padding: 6px var(--pad-page) 10px; }
   .person { width: 110px; flex: none; text-align: center; }
   .face {
     width: 96px;

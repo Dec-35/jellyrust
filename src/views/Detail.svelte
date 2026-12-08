@@ -290,16 +290,18 @@
   {#if cast.length}
     <section>
       <h2>Cast</h2>
-      <div class="cast">
-        {#each cast as p (p.id + (p.role ?? ""))}
-          {@const img = personImage(p.id, p.primaryImageTag, 120)}
-          <div class="person">
-            <div class="face">{#if img}<img src={img} alt="" loading="lazy" />{/if}</div>
-            <div class="small name">{p.name}</div>
-            {#if p.role}<div class="small dim name">{p.role}</div>{/if}
-          </div>
-        {/each}
-      </div>
+      <Carousel>
+        <div class="cast">
+          {#each cast as p (p.id + (p.role ?? ""))}
+            {@const img = personImage(p.id, p.primaryImageTag, 120)}
+            <div class="person">
+              <div class="face">{#if img}<img src={img} alt="" loading="lazy" />{/if}</div>
+              <div class="small name">{p.name}</div>
+              {#if p.role}<div class="small dim name">{p.role}</div>{/if}
+            </div>
+          {/each}
+        </div>
+      </Carousel>
     </section>
   {/if}
 
@@ -369,7 +371,6 @@
     gap: var(--gap);
     overflow-x: auto;
     scroll-padding: 0 var(--pad-page);
-    scrollbar-width: thin;
   }
   .episodes li { position: relative; flex: none; width: 300px; }
   .episode {
@@ -414,7 +415,7 @@
     background: var(--accent-strong); display: grid; place-items: center;
   }
 
-  .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; scrollbar-width: thin; }
+  .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; }
   .person { flex: none; width: 110px; text-align: center; }
   .face { width: 96px; height: 96px; margin: 0 auto 6px; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-raised); }
   .face img { width: 100%; height: 100%; object-fit: cover; }

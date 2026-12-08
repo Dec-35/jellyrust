@@ -128,7 +128,7 @@
 
   <div class="episodes" bind:this={episodes}
     onscrollcapture={(e) => (episodesScroll = (e.target as HTMLElement).scrollLeft)}>
-    <Row arrows title="Episodes" items={results.filter((i) => i.type === "Episode")} shape="landscape" onactivate={onopen} />
+    <Row title="Episodes" items={results.filter((i) => i.type === "Episode")} shape="landscape" onactivate={onopen} />
   </div>
 
   {#if searched && !tmdb}
