@@ -79,8 +79,11 @@ the user's compositor (`wp_color_management_v1`).
 
 ## Status
 
-Steps 1–4 are in v2.4.0 and build on every OS; none has been seen on an HDR
-screen yet. Switches for testing:
+Steps 1–4 are in v2.4.0 and build on every OS. Seen working: Linux on KDE
+Plasma 6.8 with an SDR screen (10-bit subsurface; HDR video tone-mapped by
+mpv, and with `JELLYRUST_HDR=force` described PQ and tone-mapped by KWin, both
+looking the same). Not yet seen on an HDR screen, nor on Windows or macOS.
+Switches for testing:
 
 - Linux: `JELLYRUST_VIDEO_SUBSURFACE=0` goes back to the GLArea;
   `JELLYRUST_HDR=force` describes HDR video as PQ even on an SDR screen (the
