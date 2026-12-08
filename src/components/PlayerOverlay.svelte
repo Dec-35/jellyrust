@@ -253,6 +253,7 @@
         <ArrowLeft size={24} />
       </button>
       <span class="title">{player.title}</span>
+      {#if player.hdr}<span class="tag">{player.hdr}</span>{/if}
     </header>
 
     {#if player.button}
@@ -489,6 +490,9 @@
     gap: var(--sp-3);
     padding-bottom: var(--sp-7);
     background: linear-gradient(to bottom, var(--scrim), transparent);
+  }
+  .top .tag {
+    flex-shrink: 0;
   }
   .bottom {
     bottom: 0;

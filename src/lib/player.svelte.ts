@@ -22,7 +22,12 @@ export interface Track {
   /** Stream index in the file (= Jellyfin's index for embedded tracks). */
   "ff-index"?: number;
   "demux-channel-count"?: number;
+  /** Video tracks with Dolby Vision metadata. */
+  "dolby-vision-profile"?: number;
 }
+
+/** What the HDR badge says: the video's dynamic range, `null` for SDR. */
+export type Hdr = "Dolby Vision" | "HDR10" | "HLG";
 
 export interface Chapter {
   title?: string;
@@ -51,12 +56,21 @@ class PlayerState {
   subDelay = $state(0);
   tracks = $state<Track[]>([]);
   chapters = $state<Chapter[]>([]);
+  /** Transfer function of the playing video (mpv `video-params/gamma`). */
+  gamma = $state("");
   button = $state<PlayerButton | null>(null);
   /** What the app is playing (item, series, next episode). */
   item = $state<NowPlaying | null>(null);
 
   audio = $derived(this.tracks.filter((t) => t.type === "audio"));
   subs = $derived(this.tracks.filter((t) => t.type === "sub"));
+  hdr = $derived.by((): Hdr | null => {
+    const video = this.tracks.find((t) => t.type === "video" && t.selected);
+    if (video?.["dolby-vision-profile"] != null) return "Dolby Vision";
+    if (this.gamma === "pq") return "HDR10";
+    if (this.gamma === "hlg") return "HLG";
+    return null;
+  });
 
   reset() {
     this.title = "";
@@ -64,6 +78,7 @@ class PlayerState {
     this.paused = this.buffering = false;
     this.tracks = [];
     this.chapters = [];
+    this.gamma = "";
     this.button = null;
   }
 
@@ -104,6 +119,9 @@ class PlayerState {
         break;
       case "track-list":
         this.tracks = Array.isArray(data) ? (data as Track[]) : [];
+        break;
+      case "video-params/gamma":
+        this.gamma = typeof data === "string" ? data : "";
         break;
       case "chapter-list":
         this.chapters = Array.isArray(data) ? (data as Chapter[]) : [];

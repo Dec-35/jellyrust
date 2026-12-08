@@ -220,8 +220,17 @@ impl MpvPlayer {
 
     /// What the page's player controls show, observed only when embedded
     /// (ids from 101). time-pos, pause, chapters and sub-delay come from OBSERVED.
-    const UI_OBSERVED: [&str; 7] =
-        ["duration", "volume", "mute", "track-list", "paused-for-cache", "demuxer-cache-time", "media-title"];
+    /// `video-params/gamma` tells HDR video (pq, hlg) for the HDR badge.
+    const UI_OBSERVED: [&str; 8] = [
+        "duration",
+        "volume",
+        "mute",
+        "track-list",
+        "paused-for-cache",
+        "demuxer-cache-time",
+        "media-title",
+        "video-params/gamma",
+    ];
 
     /// Forward a property change to the page's controls; time-pos at most
     /// 4 times a second (the seek bar interpolates in between).
