@@ -39,6 +39,11 @@ pub fn available() -> bool {
     backend::installed() && libmpv::api().is_ok()
 }
 
+/// The video surface can show HDR (or hand it to a system that maps it).
+pub async fn hdr_capable() -> bool {
+    backend::hdr_capable().await
+}
+
 /// mpv options for drawing into the app window (set after mpv's init, so
 /// they win over mpv.conf).
 pub fn video_options() -> Vec<(&'static str, String)> {
@@ -125,6 +130,11 @@ mod macos {
     use super::*;
     pub use super::macos_gl::{installed, video_gamma, video_options};
 
+    /// EDR screens show it; others get mpv's tone mapping, in the app.
+    pub async fn hdr_capable() -> bool {
+        true
+    }
+
     pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
         window
             .with_webview(|w| {
@@ -169,6 +179,9 @@ mod other {
     }
     pub async fn detach() {}
     pub fn video_gamma(_gamma: &str) {}
+    pub async fn hdr_capable() -> bool {
+        false
+    }
 }
 
 #[cfg(windows)]
@@ -265,6 +278,10 @@ mod windows {
 
     /// mpv switches the swap chain to the video's colour space itself.
     pub fn video_gamma(_gamma: &str) {}
+
+    pub async fn hdr_capable() -> bool {
+        true
+    }
 
     pub fn video_options() -> Vec<(&'static str, String)> {
         vec![
@@ -582,6 +599,20 @@ mod linux {
             view.area.queue_render();
             Ok(())
         })
+    }
+
+    /// HDR needs our subsurface (the compositor's colour management).
+    pub async fn hdr_capable() -> bool {
+        on_main(|| {
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return false };
+                let mut host = view.host.borrow_mut();
+                host.get_or_insert_with(new_host).is_some()
+            })
+        })
+        .await
+        .unwrap_or(false)
     }
 
     /// Draw into our own subsurface when the compositor has colour

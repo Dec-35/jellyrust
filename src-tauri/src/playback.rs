@@ -280,12 +280,15 @@ async fn start_inner<R: Runtime>(app: AppHandle<R>, item_id: String, opts: PlayO
     let external_subs = external_subtitles(&source, &sub_list, &sub_files);
     let choice = TrackChoice { quality, audio_index: plan.audio_index, subtitle_index: plan.subtitle_index };
 
-    // HDR can't survive GTK compositing: those play in mpv's own window
-    // (a transcode is SDR H.264).
+    // HDR plays in the app where its video surface can show HDR; elsewhere
+    // (Linux without a colour-managed Wayland compositor) in mpv's own
+    // window. A transcode is SDR H.264.
     let hdr = source.media_streams.iter().any(|s| {
         s.stream_type == "Video" && s.video_range.as_deref().is_some_and(|r| r.eq_ignore_ascii_case("HDR"))
     });
-    let embedded = embedded_wanted && (!hdr || quality.limits().is_some()) && crate::player::embed::available();
+    let embedded = embedded_wanted
+        && crate::player::embed::available()
+        && (!hdr || quality.limits().is_some() || crate::player::embed::hdr_capable().await);
     let events = state.player.subscribe();
     state
         .player
