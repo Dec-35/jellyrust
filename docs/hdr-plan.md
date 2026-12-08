@@ -88,7 +88,7 @@ Switches for testing:
 - Linux: `JELLYRUST_VIDEO_SUBSURFACE=0` goes back to the GLArea;
   `JELLYRUST_HDR=force` describes HDR video as PQ even on an SDR screen (the
   compositor tone-maps).
-- Windows: `JELLYRUST_D3D11_FLIP=no` goes back to bit-block transfer.
+- Windows: flip model is the default. mpv draws into its own top-level window under the (transparent) app window: a child window never showed through WebView2, whatever the swap chain. `JELLYRUST_D3D11_FLIP=no` goes back to bit-block transfer (SDR, colorspace hint off).
 
 The app logs its choices on stderr: `[embed] video subsurface, 10 bits per
 component`, `[embed] preferred image description: …`, `[embed] HDR output on`.

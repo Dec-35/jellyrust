@@ -8,11 +8,14 @@
 //!   `gtk::Overlay` above a `gtk::GLArea` and made transparent; mpv draws
 //!   into the GLArea through libmpv's render API (the layering used by
 //!   miteiru and stremio-accru; GL wiring after mpv-examples' GTK sample).
-//! - Windows (WebView2): a child window at the bottom of the app window's
-//!   z-order hosts mpv's own video window (`wid`); WebView2 is transparent
-//!   (`tauri.windows.conf.json`), so the video shows where the page is.
-//!   mpv's window is disabled (input goes to the page) and follows the
-//!   host's size.
+//! - Windows (WebView2): the app window is transparent
+//!   (`tauri.windows.conf.json`) and a borderless window right under it,
+//!   covering its client area, hosts mpv's own video window (`wid`), so the
+//!   video shows where the page is. (Not a child window: WebView2 shows
+//!   through to what is behind the whole window, never to a sibling.) The
+//!   app window is owned by the host, which keeps it above, and the host
+//!   follows its position and size. mpv's window is disabled (input goes to
+//!   the page).
 //! - macOS (WKWebView): an NSView under the web view, drawn into by
 //!   libmpv's render API through a CAOpenGLLayer (`embed_macos.rs`); the
 //!   web view stops drawing its background. HDR video turns the layer to
@@ -188,20 +191,25 @@ mod other {
 mod windows {
     use std::sync::atomic::{AtomicIsize, Ordering};
 
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-    use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
+    use std::sync::atomic::AtomicBool;
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, ClientToScreen, GetStockObject, HBRUSH};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, GetClientRect, HWND_BOTTOM, RegisterClassW, SW_HIDE, SW_SHOWNA,
-        SWP_NOACTIVATE, SetWindowPos, ShowWindow, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
-        WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_NOPARENTNOTIFY,
+        CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GWLP_HWNDPARENT, GetClientRect, GetWindowLongPtrW, IsIconic,
+        IsWindowVisible, RegisterClassW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
+        SetWindowPos, ShowWindow, WNDCLASSW, WS_CLIPCHILDREN, WS_DISABLED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
     use super::*;
 
-    /// The app window and the child window mpv draws into (as isize).
+    /// The app window and the window mpv draws into (as isize).
     static PARENT: AtomicIsize = AtomicIsize::new(0);
     static HOST: AtomicIsize = AtomicIsize::new(0);
+    /// Whether a video is playing: the host shows only then.
+    static WANTED: AtomicBool = AtomicBool::new(false);
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -219,20 +227,38 @@ mod windows {
         if host.is_null() {
             return Err(err(&std::io::Error::last_os_error()));
         }
+        // The app window is owned by the host: an owned window always stays
+        // above its owner, so the host is right under the app window in the
+        // z-order, wherever that goes. An owned window has no taskbar button
+        // unless it asks for one.
+        // SAFETY: both windows belong to this thread.
+        unsafe {
+            let ex = GetWindowLongPtrW(parent, GWL_EXSTYLE);
+            SetWindowLongPtrW(parent, GWL_EXSTYLE, ex | WS_EX_APPWINDOW as isize);
+            SetWindowLongPtrW(parent, GWLP_HWNDPARENT, host as isize);
+        }
         PARENT.store(parent as isize, Ordering::SeqCst);
         HOST.store(host as isize, Ordering::SeqCst);
         place();
-        // mpv's window follows the host; the host follows the app window.
-        window.on_window_event(|e| {
-            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) {
-                place();
+        // The host follows the app window's client area.
+        window.on_window_event(|e| match e {
+            tauri::WindowEvent::Resized(_)
+            | tauri::WindowEvent::Moved(_)
+            | tauri::WindowEvent::ScaleFactorChanged { .. } => place(),
+            tauri::WindowEvent::Destroyed => {
+                WANTED.store(false, Ordering::SeqCst);
+                place()
             }
+            _ => {}
         });
         Ok(())
     }
 
-    /// The (hidden) child window mpv draws into, covering `parent`'s client
-    /// area. Null on failure.
+    /// The (hidden) top-level window mpv draws into, under the app window
+    /// and covering its client area. WebView2 only shows through to what is
+    /// behind the whole window (the app window is transparent), never to a
+    /// child window beneath it, so the video can't be a child. Null on
+    /// failure.
     fn create_host(parent: HWND) -> HWND {
         let class = wide("JellyRustVideo");
         // SAFETY: plain Win32 window creation on the UI thread; the class
@@ -252,23 +278,35 @@ mod windows {
                 lpszClassName: class.as_ptr(),
             };
             RegisterClassW(&wc);
-            let mut r: RECT = std::mem::zeroed();
-            GetClientRect(parent, &mut r);
+            let (x, y, w, h) = client_area(parent);
             CreateWindowExW(
-                WS_EX_NOPARENTNOTIFY,
+                // No focus, no taskbar button, no Alt-Tab entry.
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 class.as_ptr(),
                 std::ptr::null(),
-                // Disabled: clicks and keys go to the page above.
-                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_DISABLED,
-                0,
-                0,
-                r.right - r.left,
-                r.bottom - r.top,
-                parent,
+                // Disabled: clicks and keys go to the app window above.
+                WS_POPUP | WS_CLIPCHILDREN | WS_DISABLED,
+                x,
+                y,
+                w,
+                h,
+                std::ptr::null_mut(),
                 std::ptr::null_mut(),
                 instance,
                 std::ptr::null(),
             )
+        }
+    }
+
+    /// `parent`'s client area in screen coordinates: x, y, width, height.
+    fn client_area(parent: HWND) -> (i32, i32, i32, i32) {
+        // SAFETY: a window of this thread.
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(parent, &mut r);
+            let mut origin = POINT { x: 0, y: 0 };
+            ClientToScreen(parent, &mut origin);
+            (origin.x, origin.y, r.right - r.left, r.bottom - r.top)
         }
     }
 
@@ -284,22 +322,31 @@ mod windows {
     }
 
     pub fn video_options() -> Vec<(&'static str, String)> {
-        vec![
+        let mut options = vec![
             ("wid", HOST.load(Ordering::SeqCst).to_string()),
             ("vo", "gpu-next".into()),
             ("gpu-api", "d3d11".into()),
+            ("d3d11-flip", flip().into()),
+        ];
+        if flip() == "yes" {
             // HDR10 needs a flip-model swap chain in 10-bit; mpv then
             // switches it to the display's colour space (PQ when Windows HDR
             // is on, SDR otherwise) and tone-maps to what the display takes.
-            // JELLYRUST_D3D11_FLIP=no goes back to bit-block transfer, the
-            // SDR-only presentation used up to 2.3.
-            ("d3d11-flip", flip().into()),
-            ("d3d11-output-format", "rgb10_a2".into()),
-            ("d3d11-output-csp", "auto".into()),
-            ("target-colorspace-hint", "yes".into()),
-        ]
+            options.extend([
+                ("d3d11-output-format", "rgb10_a2".into()),
+                ("d3d11-output-csp", "auto".into()),
+                ("target-colorspace-hint", "yes".into()),
+            ]);
+        } else {
+            // Bit-block transfer is an 8-bit sRGB surface: mpv.conf's
+            // colorspace hint would have it send PQ there (washed out).
+            options.push(("target-colorspace-hint", "no".into()));
+        }
+        options
     }
 
+    /// JELLYRUST_D3D11_FLIP=no goes back to bit-block transfer, the SDR-only
+    /// presentation used up to 2.3.
     fn flip() -> &'static str {
         match std::env::var("JELLYRUST_D3D11_FLIP").as_deref() {
             Ok("no") => "no",
@@ -307,8 +354,8 @@ mod windows {
         }
     }
 
-    /// Size the host to the app window's client area, at the bottom of its
-    /// z-order (under WebView2). UI thread.
+    /// Put the host on the app window's client area, shown while a video
+    /// plays and the app window is on screen. UI thread.
     fn place() {
         let (parent, host) = (PARENT.load(Ordering::SeqCst) as HWND, HOST.load(Ordering::SeqCst) as HWND);
         if host.is_null() {
@@ -316,20 +363,18 @@ mod windows {
         }
         // SAFETY: both windows belong to this thread.
         unsafe {
-            let mut r: RECT = std::mem::zeroed();
-            GetClientRect(parent, &mut r);
-            SetWindowPos(host, HWND_BOTTOM, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+            let visible = WANTED.load(Ordering::SeqCst) && IsWindowVisible(parent) != 0 && IsIconic(parent) == 0;
+            if visible {
+                let (x, y, w, h) = client_area(parent);
+                SetWindowPos(host, std::ptr::null_mut(), x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+            }
+            ShowWindow(host, if visible { SW_SHOWNA } else { SW_HIDE });
         }
     }
 
     fn show(on: bool) {
-        let host = HOST.load(Ordering::SeqCst) as HWND;
-        if host.is_null() {
-            return;
-        }
+        WANTED.store(on, Ordering::SeqCst);
         place();
-        // SAFETY: our own window, UI thread.
-        unsafe { ShowWindow(host, if on { SW_SHOWNA } else { SW_HIDE }) };
     }
 
     pub async fn attach(_mpv: Arc<Mpv>) -> Result<()> {
