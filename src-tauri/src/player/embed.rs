@@ -256,11 +256,23 @@ mod windows {
             ("wid", HOST.load(Ordering::SeqCst).to_string()),
             ("vo", "gpu-next".into()),
             ("gpu-api", "d3d11".into()),
-            // Bit-block transfer presentation: the picture goes through the
-            // window's own surface, which composites under the transparent
-            // WebView2 like any child window.
-            ("d3d11-flip", "no".into()),
+            // HDR10 needs a flip-model swap chain in 10-bit; mpv then
+            // switches it to the display's colour space (PQ when Windows HDR
+            // is on, SDR otherwise) and tone-maps to what the display takes.
+            // JELLYRUST_D3D11_FLIP=no goes back to bit-block transfer, the
+            // SDR-only presentation used up to 2.3.
+            ("d3d11-flip", flip().into()),
+            ("d3d11-output-format", "rgb10_a2".into()),
+            ("d3d11-output-csp", "auto".into()),
+            ("target-colorspace-hint", "yes".into()),
         ]
+    }
+
+    fn flip() -> &'static str {
+        match std::env::var("JELLYRUST_D3D11_FLIP").as_deref() {
+            Ok("no") => "no",
+            _ => "yes",
+        }
     }
 
     /// Size the host to the app window's client area, at the bottom of its
