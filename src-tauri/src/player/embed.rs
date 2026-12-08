@@ -116,6 +116,10 @@ use other as backend;
 #[path = "embed_macos.rs"]
 mod macos_gl;
 
+#[cfg(target_os = "linux")]
+#[path = "embed_wayland.rs"]
+mod wayland_video;
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
@@ -425,11 +429,22 @@ mod linux {
     use super::*;
     use crate::error::AppError;
     use crate::player::libmpv::{self, Render};
+    use super::wayland_video as wl;
 
-    /// The GLArea and, while playing, mpv's renderer. GTK main thread only.
+    /// The GLArea and, while playing, mpv's renderer; or, where the
+    /// compositor has colour management, our own subsurface under the
+    /// window (`embed_wayland.rs`, HDR). GTK main thread only.
     struct View {
         area: gtk::GLArea,
         render: RefCell<Option<Render>>,
+        /// The area under the webview: where the subsurface goes.
+        overlay: gtk::Overlay,
+        window: gtk::ApplicationWindow,
+        /// GTK's connection with our globals, once tried (`None` inside:
+        /// no subsurface on this system).
+        host: RefCell<Option<Option<wl::Host>>>,
+        video: RefCell<Option<wl::Video>>,
+        mpv: RefCell<Option<Arc<Mpv>>>,
     }
 
     thread_local! {
@@ -442,8 +457,22 @@ mod linux {
         INSTALLED.load(Ordering::SeqCst)
     }
 
-    /// The GLArea is SDR: mpv tone-maps.
-    pub fn video_gamma(_gamma: &str) {}
+    /// HDR video turns the subsurface to BT.2100 PQ (the GLArea is SDR:
+    /// mpv tone-maps).
+    pub fn video_gamma(gamma: &str) {
+        let hdr = matches!(gamma, "pq" | "hlg");
+        gtk::glib::MainContext::default().invoke(move || {
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return };
+                let (mut host, mut video, mpv) = (view.host.borrow_mut(), view.video.borrow_mut(), view.mpv.borrow());
+                if let (Some(Some(host)), Some(video), Some(mpv)) = (host.as_mut(), video.as_mut(), mpv.as_ref()) {
+                    video.set_hdr(host, mpv, hdr);
+                    video.draw();
+                }
+            })
+        });
+    }
 
     /// mpv renders for us through the render API.
     pub fn video_options() -> Vec<(&'static str, String)> {
@@ -473,6 +502,19 @@ mod linux {
         vbox.pack_start(&overlay, true, true, 0);
         overlay.show_all();
         area.hide();
+        // The subsurface follows the area under the webview.
+        overlay.connect_size_allocate(|overlay, _| {
+            let Some(at) = wl::geometry(overlay) else { return };
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return };
+                let (host, mut video) = (view.host.borrow(), view.video.borrow_mut());
+                if let (Some(Some(host)), Some(video)) = (host.as_ref(), video.as_mut()) {
+                    video.place(host, at);
+                    video.draw();
+                }
+            });
+        });
 
         // The page decides what's opaque (its CSS background), so the video
         // shows through only where the player view is transparent.
@@ -483,7 +525,18 @@ mod linux {
             })
             .map_err(|e| err(&e))?;
 
-        VIEW.with(|v| *v.borrow_mut() = Some(View { area, render: RefCell::new(None) }));
+        let gtk_window = window.gtk_window().map_err(|e| err(&e))?;
+        VIEW.with(|v| {
+            *v.borrow_mut() = Some(View {
+                area,
+                render: RefCell::new(None),
+                overlay,
+                window: gtk_window,
+                host: RefCell::new(None),
+                video: RefCell::new(None),
+                mpv: RefCell::new(None),
+            })
+        });
         INSTALLED.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -498,8 +551,13 @@ mod linux {
         VIEW.with(|v| {
             let v = v.borrow();
             let view = v.as_ref().ok_or_else(|| AppError::Player("embedded video isn't set up".into()))?;
-            if view.render.borrow().is_some() {
+            if view.render.borrow().is_some() || view.video.borrow().is_some() {
                 return Ok(()); // already attached (next episode)
+            }
+            match attach_subsurface(view, &mpv) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(e) => eprintln!("[embed] {e}; drawing in the window"),
             }
             view.area.show();
             view.area.realize();
@@ -526,12 +584,91 @@ mod linux {
         })
     }
 
+    /// Draw into our own subsurface when the compositor has colour
+    /// management (`Ok(false)`: not on this system).
+    fn attach_subsurface(view: &View, mpv: &Arc<Mpv>) -> Result<bool> {
+        let mut host = view.host.borrow_mut();
+        let host = host.get_or_insert_with(new_host);
+        let Some(host) = host.as_mut() else { return Ok(false) };
+        let at = wl::geometry(&view.overlay).ok_or_else(|| AppError::Player("the video area has no place".into()))?;
+        let mut video = wl::Video::new(host, mpv.clone(), at, get_proc_address, gl().display)?;
+        video.set_render_update(Box::new(|| {
+            gtk::glib::MainContext::default().invoke(|| {
+                VIEW.with(|v| {
+                    if let Some(video) = v.borrow().as_ref().and_then(|view| view.video.try_borrow().ok())
+                        && let Some(video) = video.as_ref()
+                    {
+                        video.draw();
+                    }
+                })
+            });
+        }));
+        video.draw();
+        *view.video.borrow_mut() = Some(video);
+        *view.mpv.borrow_mut() = Some(mpv.clone());
+        // The window commits the subsurface's position.
+        view.window.queue_draw();
+        Ok(true)
+    }
+
+    /// GTK's connection and our globals, if this is Wayland with colour
+    /// management, a see-through window, and not turned off with
+    /// `JELLYRUST_VIDEO_SUBSURFACE=0`.
+    fn new_host() -> Option<wl::Host> {
+        if std::env::var("JELLYRUST_VIDEO_SUBSURFACE").as_deref() == Ok("0") {
+            return None;
+        }
+        let (display, parent) = VIEW.with(|v| {
+            let v = v.borrow();
+            let view = v.as_ref()?;
+            let rgba = WidgetExt::screen(&view.window).and_then(|s| s.rgba_visual());
+            if rgba.is_none() || view.window.visual() != rgba {
+                eprintln!("[embed] the window isn't see-through: no video subsurface");
+                return None;
+            }
+            Some((wl_display()?, wl_surface(&view.window)?))
+        })?;
+        // SAFETY: GTK's display and the window's surface, alive with the app.
+        match unsafe { wl::Host::new(display, parent) } {
+            Ok(h) => Some(h),
+            Err(e) => {
+                eprintln!("[embed] {e}");
+                None
+            }
+        }
+    }
+
+    /// GTK's `wl_display` (Wayland only).
+    pub(super) fn wl_display() -> Option<*mut c_void> {
+        gl().display.filter(|(kind, p)| *kind == libmpv::RENDER_PARAM_WL_DISPLAY && !p.is_null()).map(|(_, p)| p)
+    }
+
+    /// The window's `wl_surface` (Wayland, once mapped).
+    fn wl_surface(window: &gtk::ApplicationWindow) -> Option<*mut c_void> {
+        use gtk::glib::translate::ToGlibPtr;
+        let gdk_window = window.window()?;
+        let ptr: *mut gtk::gdk::ffi::GdkWindow = gdk_window.to_glib_none().0;
+        type Getter = unsafe extern "C" fn(*mut gtk::gdk::ffi::GdkWindow) -> *mut c_void;
+        let this = libloading::os::unix::Library::this();
+        // SAFETY: a GdkWaylandWindow (we're on Wayland), alive.
+        let get = unsafe { this.get::<Getter>(b"gdk_wayland_window_get_wl_surface\0") }.ok()?;
+        let s = unsafe { get(ptr) };
+        (!s.is_null()).then_some(s)
+    }
+
     /// Stop drawing, free the renderer (before mpv is destroyed) and hide
     /// the video surface.
     pub async fn detach() {
         let _ = on_main(|| {
             VIEW.with(|v| {
                 if let Some(view) = v.borrow().as_ref() {
+                    view.mpv.borrow_mut().take();
+                    if let Some(video) = view.video.borrow_mut().take() {
+                        if let Some(Some(host)) = view.host.borrow().as_ref() {
+                            video.close(host);
+                        }
+                        view.window.queue_draw();
+                    }
                     if view.render.borrow().is_some() {
                         view.area.make_current();
                         view.render.borrow_mut().take(); // frees with the context current

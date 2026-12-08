@@ -77,6 +77,19 @@ the user's compositor (`wp_color_management_v1`).
 - Only once 2–4 work on real machines. Until then the setting stays, and HDR
   falls back to the standalone window where the in-app player can't do it.
 
+## Status
+
+Steps 1–4 are in v2.4.0 and build on every OS; none has been seen on an HDR
+screen yet. Switches for testing:
+
+- Linux: `JELLYRUST_VIDEO_SUBSURFACE=0` goes back to the GLArea;
+  `JELLYRUST_HDR=force` describes HDR video as PQ even on an SDR screen (the
+  compositor tone-maps).
+- Windows: `JELLYRUST_D3D11_FLIP=no` goes back to bit-block transfer.
+
+The app logs its choices on stderr: `[embed] video subsurface, 10 bits per
+component`, `[embed] preferred image description: …`, `[embed] HDR output on`.
+
 ## Testing
 
 CI has no HDR display: steps 2–4 are tested by hand. Samples: HDR10, HLG,

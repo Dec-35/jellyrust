@@ -46,6 +46,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # Embedded video: same versions Tauri's wry/tao already pull in.
 gtk = "0.19"
 webkit2gtk = "3.1"
+# HDR video under the window: our own Wayland subsurface with a colour
+# description (wp_color_management_v1), on GTK's connection.
+wayland-client = { version = "0.31", features = ["system", "dlopen"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
