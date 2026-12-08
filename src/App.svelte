@@ -266,11 +266,24 @@
     align-items: center;
     gap: 6px;
     padding: 0 var(--pad-page);
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), transparent);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), color-mix(in srgb, var(--bg) 40%, transparent) 70%, transparent);
     white-space: nowrap;
     transition: background var(--t-med);
   }
+  /* What scrolls under the header is blurred, fading out at its bottom
+     edge, so its icons and tabs stay readable over busy content. */
+  nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    backdrop-filter: blur(10px);
+    mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    pointer-events: none;
+    transition: opacity var(--t-med);
+  }
   nav.clear { background: transparent; }
+  nav.clear::before { opacity: 0; }
   nav :global(button) { background: none; }
   nav :global(button:hover) { background: var(--bg-raised); }
   .tab { height: var(--control-h); font-weight: 600; color: var(--text-dim); padding: 0 14px; }
