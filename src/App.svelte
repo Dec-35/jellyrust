@@ -1,9 +1,11 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import { access } from "./lib/access.svelte";
   import { api, errorText } from "./lib/api";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
@@ -25,6 +27,7 @@
   import Home from "./views/Home.svelte";
   import Library from "./views/Library.svelte";
   import Login from "./views/Login.svelte";
+  import Requests from "./views/Requests.svelte";
   import Search from "./views/Search.svelte";
   import Settings from "./views/Settings.svelte";
   import TmdbDetail from "./views/TmdbDetail.svelte";
@@ -56,6 +59,7 @@
     });
     const unlisten = [
       listen("playback-stopped", () => data.invalidate()),
+      listen("seerr-ready", () => void access.load()),
       listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
       listen<{ title: string; itemId?: string | null }>("request-arrived", (e) => {
         toast.show(`“${e.payload.title}” is in your library`, 5000);
@@ -71,21 +75,27 @@
 
   $effect(() => {
     if (!session) return;
+    void access.load();
     void taste.load();
     savedThenFresh("views", api.views(), (v) => (views = v)).catch((e) => {
       if (!views.length) toast.show(errorText(e));
     });
   });
 
-  // The Search page's backdrop shows through the header until you scroll.
+  // The header is clear (no fade, no blur) until the page scrolls under it.
   let atTop = $state(true);
+  const onScroll = () => (atTop = window.scrollY < 8);
   onMount(() => {
-    const onScroll = () => (atTop = window.scrollY < 8);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   });
+  // A new page may open scrolled (restored position).
+  $effect(() => {
+    void nav.route;
+    requestAnimationFrame(onScroll);
+  });
 
-  // Header Downloads button: shown once Radarr/Sonarr is set up, with the
+  // Header Downloads button: shown to admins once Radarr/Sonarr is set up, with the
   // number of downloads in progress.
   let downloadsOn = $state(false);
   let activeDownloads = $state(0);
@@ -114,6 +124,8 @@
 
   async function logout() {
     await api.logout().catch((e) => toast.show(errorText(e)));
+    access.clear();
+    downloadsOn = false;
     session = null;
     views = [];
     nav.root({ name: "home" });
@@ -193,7 +205,7 @@
   <Login onlogin={(s) => (session = s)} />
 {:else}
   {@const route = nav.route}
-  <nav class:clear={route.name === "search" && atTop}>
+  <nav class:clear={atTop}>
     {#if nav.canBack}
       <button class="icon-btn" onclick={nav.back} aria-label="Back"><ArrowLeft size={20} /></button>
     {/if}
@@ -213,6 +225,17 @@
     <button class="icon-btn" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
       <SearchIcon size={20} />
     </button>
+    {#if access.catalogue}
+      <button
+        class="icon-btn"
+        class:active={route.name === "requests"}
+        onclick={() => nav.root({ name: "requests" })}
+        aria-label="My requests"
+        title="My requests"
+      >
+        <ListChecks size={20} />
+      </button>
+    {/if}
     {#if downloadsOn}
       <button
         class="icon-btn badge-host"
@@ -242,6 +265,8 @@
       {/key}
     {:else if route.name === "settings"}
       <Settings />
+    {:else if route.name === "requests"}
+      <Requests onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {:else if route.name === "downloads"}
       <Downloads onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {/if}
@@ -266,11 +291,24 @@
     align-items: center;
     gap: 6px;
     padding: 0 var(--pad-page);
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), transparent);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 90%, transparent), color-mix(in srgb, var(--bg) 40%, transparent) 70%, transparent);
     white-space: nowrap;
     transition: background var(--t-med);
   }
+  /* What scrolls under the header is blurred, fading out at its bottom
+     edge, so its icons and tabs stay readable over busy content. */
+  nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    backdrop-filter: blur(10px);
+    mask-image: linear-gradient(to bottom, #000 55%, transparent);
+    pointer-events: none;
+    transition: opacity var(--t-med);
+  }
   nav.clear { background: transparent; }
+  nav.clear::before { opacity: 0; }
   nav :global(button) { background: none; }
   nav :global(button:hover) { background: var(--bg-raised); }
   .tab { height: var(--control-h); font-weight: 600; color: var(--text-dim); padding: 0 14px; }

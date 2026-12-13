@@ -7,7 +7,7 @@ The app carries its player stack in `player/` next to `jellyrust.exe`
 (`src-tauri/src/platform.rs` looks there):
 
 - `mpv.exe`, `mpv.com`, `vulkan-1.dll`: the mpv project's MSVC build, for
-  mpv's own window (HDR, or when embedding is off) with uosc.
+  mpv's own window (when embedding is off) with uosc.
 - `libmpv-2.dll`: mpv as a library, for video inside the app window
   (`src-tauri/src/player/embed.rs`, Windows section).
 - `portable_config/`: the Flatpak's `mpv.conf` (minus the Vulkan choice),
@@ -22,3 +22,11 @@ installer settings and the `player` resource on top of
 
 To build by hand on Windows: install Node 24, pnpm 10 and Rust (MSVC), then
 `pnpm install` and `pwsh packaging/windows/build.ps1`.
+
+## HDR in the app window
+
+The in-app player presents through a 10-bit flip-model swap chain, so HDR
+video plays as HDR when Windows HDR is on (Settings → System → Display → Use
+HDR) and is tone-mapped otherwise. If the video doesn't show under the
+controls, start the app with `JELLYRUST_D3D11_FLIP=no` (the SDR-only
+presentation of 2.3) and report it.

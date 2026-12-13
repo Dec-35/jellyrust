@@ -104,6 +104,7 @@ pub const RENDER_PARAM_API_TYPE: c_int = 1;
 pub const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 pub const RENDER_PARAM_FLIP_Y: c_int = 4;
+pub const RENDER_PARAM_DEPTH: c_int = 5;
 pub const RENDER_PARAM_X11_DISPLAY: c_int = 8;
 pub const RENDER_PARAM_WL_DISPLAY: c_int = 9;
 pub const RENDER_PARAM_ADVANCED_CONTROL: c_int = 10;
@@ -466,6 +467,8 @@ pub struct Render {
     ctx: *mut MpvRenderContext,
     /// The update callback closure (a leaked `Box<UpdateFn>`), freed in Drop.
     update: *mut c_void,
+    /// Bits per colour component of the target (dithering), 0 = mpv's guess.
+    depth: c_int,
 }
 
 type UpdateFn = Box<dyn Fn() + Send + Sync>;
@@ -495,7 +498,7 @@ impl Render {
         if r < 0 {
             return Err(mpv_error(api, r, "mpv_render_context_create"));
         }
-        Ok(Self { mpv, ctx, update: std::ptr::null_mut() })
+        Ok(Self { mpv, ctx, update: std::ptr::null_mut(), depth: 0 })
     }
 
     /// `callback` runs on an mpv thread whenever a new frame may be ready;
@@ -519,15 +522,26 @@ impl Render {
         unsafe { (self.mpv.api.render_update)(self.ctx) & RENDER_UPDATE_FRAME != 0 }
     }
 
+    /// Bits per colour component of the framebuffers drawn into (16 for
+    /// float ones), for dithering; unset, mpv guesses.
+    #[allow(dead_code)]
+    pub fn set_depth(&mut self, bits: c_int) {
+        self.depth = bits;
+    }
+
     /// Draw the current frame into framebuffer `fbo` of `w`×`h` pixels.
     pub fn draw(&self, fbo: c_int, w: c_int, h: c_int, flip_y: bool) {
         let mut target = OpenGlFbo { fbo, w, h, internal_format: 0 };
         let mut flip: c_int = flip_y as c_int;
-        let mut params = [
+        let mut depth = self.depth;
+        let mut params = vec![
             RenderParam { kind: RENDER_PARAM_OPENGL_FBO, data: &mut target as *mut _ as *mut c_void },
             RenderParam { kind: RENDER_PARAM_FLIP_Y, data: &mut flip as *mut _ as *mut c_void },
-            RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
         ];
+        if depth > 0 {
+            params.push(RenderParam { kind: RENDER_PARAM_DEPTH, data: &mut depth as *mut _ as *mut c_void });
+        }
+        params.push(RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() });
         // SAFETY: valid context and params, GL context current.
         unsafe { (self.mpv.api.render_render)(self.ctx, params.as_mut_ptr()) };
     }

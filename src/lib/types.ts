@@ -5,6 +5,7 @@ export interface SessionInfo {
   serverName: string;
   userId: string;
   userName: string;
+  isAdmin: boolean;
 }
 
 export interface PublicSystemInfo {
@@ -27,7 +28,7 @@ export interface BaseItem {
   type: string;
   /** External ids: "Tmdb", "Tvdb", "Imdb". */
   providerIds?: Record<string, string>;
-  /** TMDB still file for episodes (set when a TMDB key is configured). */
+  /** TMDB still file for episodes (set when there is a Seerr). */
   tmdbStill?: string | null;
   mediaType?: string | null;
   collectionType?: string | null;
@@ -172,7 +173,6 @@ export interface Settings {
   embeddedPlayer: boolean;
   /** This system can draw video inside the window. */
   embeddedAvailable: boolean;
-  tmdbConfigured: boolean;
   radarr: ArrSummary;
   sonarr: ArrSummary;
   bazarr: { url: string; hasKey: boolean };
@@ -215,9 +215,79 @@ export interface TmdbDetails {
   directors: string[];
   trailers: string[];
   tvdbId?: number | null;
-  seasons: { number: number; name: string; episodes?: number | null }[];
+  seasons: Season[];
   recommendations: TmdbItem[];
   libraryItemId?: string | null;
+  request: RequestInfo;
+}
+
+export interface Season {
+  number: number;
+  name: string;
+  episodes?: number | null;
+  state: "none" | "pending" | "approved" | "partial" | "available";
+}
+
+/** Where a title's request stands in Seerr. */
+export interface RequestInfo {
+  state: "none" | "pending" | "approved" | "partial" | "available" | "declined" | "failed";
+  progress?: number | null;
+  /** The user's own pending request, which they may withdraw. */
+  cancelId?: number | null;
+  requestable: boolean;
+}
+
+export interface TitleRequest {
+  request: RequestInfo;
+  seasons: Season[];
+}
+
+export interface RequestServer {
+  id: number;
+  name: string;
+  isDefault: boolean;
+  profileId?: number | null;
+  rootFolder?: string | null;
+  profiles: { id: number; name: string }[];
+  rootFolders: string[];
+}
+
+export interface RequestOptions {
+  serverId: number;
+  profileId: number;
+  rootFolder: string;
+}
+
+/** One of the user's requests in Seerr. */
+export interface MyRequest {
+  id: number;
+  mediaType: "movie" | "tv";
+  tmdbId: number;
+  state: Exclude<RequestInfo["state"], "none">;
+  progress?: number | null;
+  seasons: number[];
+  createdAt?: string | null;
+  title: string;
+  poster?: string | null;
+  year?: number | null;
+  itemId?: string | null;
+}
+
+/** What this user can do. */
+export interface Access {
+  /** Jellyfin administrator: Radarr, Sonarr and Bazarr. */
+  admin: boolean;
+  seerr: {
+    state: "ready" | "password" | "off" | "none" | "unreachable";
+    message?: string | null;
+    url?: string | null;
+    defaultUrl?: string | null;
+    /** null: the default address. Empty: turned off. */
+    customUrl?: string | null;
+    requestMovies: boolean;
+    requestShows: boolean;
+    chooseOptions: boolean;
+  };
 }
 
 export type ArrService = "radarr" | "sonarr";
@@ -314,14 +384,6 @@ export interface ArrOptions {
   version: string;
   qualityProfiles: { id: number; name: string }[];
   rootFolders: { path: string; freeSpace?: number | null }[];
-}
-
-export interface ArrState {
-  id?: number | null;
-  monitored: boolean;
-  complete: boolean;
-  episodes?: [number, number] | null;
-  downloads: { title: string; progress: number; status: string; timeLeft?: string | null }[];
 }
 
 export interface Release {

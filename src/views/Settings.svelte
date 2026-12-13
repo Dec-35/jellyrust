@@ -4,10 +4,12 @@
   // Steppers and buttons (no sliders) keep every control usable with a gamepad.
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import { access } from "../lib/access.svelte";
   import { api, errorText } from "../lib/api";
   import { toast } from "../lib/toast.svelte";
   import ArrSettings from "../components/ArrSettings.svelte";
   import BazarrSettings from "../components/BazarrSettings.svelte";
+  import RequestsSettings from "../components/RequestsSettings.svelte";
   import { checkForUpdate, installUpdate, update as appUpdate } from "../lib/update.svelte";
   import type { ArrSummary, NowPlaying, SubtitleStyle } from "../lib/types";
 
@@ -17,13 +19,10 @@
   let trailers = $state(true);
   let embedded = $state(true);
   let embeddedAvailable = $state(false);
-  let tmdbConfigured = $state(false);
   let radarr = $state<ArrSummary | null>(null);
   let version = $state("");
   let sonarr = $state<ArrSummary | null>(null);
   let bazarr = $state<{ url: string; hasKey: boolean } | null>(null);
-  let tmdbKey = $state("");
-  let tmdbBusy = $state(false);
   let now = $state<NowPlaying | null>(null);
 
   const COLORS = [
@@ -49,7 +48,6 @@
         trailers = s.trailers;
         embedded = s.embeddedPlayer;
         embeddedAvailable = s.embeddedAvailable;
-        tmdbConfigured = s.tmdbConfigured;
         radarr = s.radarr;
         sonarr = s.sonarr;
         bazarr = s.bazarr;
@@ -81,20 +79,6 @@
   function step(key: "scale" | "outline" | "position" | "backgroundOpacity", by: number, lo: number, hi: number) {
     if (!style) return;
     update({ [key]: clamp(round(style[key] + by, Math.abs(by)), lo, hi) });
-  }
-
-  async function saveTmdb(key: string) {
-    tmdbBusy = true;
-    try {
-      await api.setTmdbKey(key);
-      tmdbConfigured = !!key.trim();
-      tmdbKey = "";
-      toast.show(tmdbConfigured ? "TMDB key saved" : "TMDB key removed", 2500);
-    } catch (e) {
-      toast.show(errorText(e));
-    } finally {
-      tmdbBusy = false;
-    }
   }
 
   function setEmbedded(v: boolean) {
@@ -182,37 +166,13 @@
     {/if}
   </section>
 
-  <section>
-    <h2>TMDB</h2>
-    <p class="dim small note">
-      Powers recommendations and lets search show movies and shows that aren't in your library. Use a free API key
-      or read access token from themoviedb.org → Settings → API. It's kept in your system keyring. This product uses
-      the TMDB API but is not endorsed or certified by TMDB.
-    </p>
-    <div class="row">
-      <span>API key</span>
-      {#if tmdbConfigured}
-        <span class="status-ok">Configured</span>
-        <button onclick={() => saveTmdb("")} disabled={tmdbBusy}>Remove</button>
-      {:else}
-        <input
-          class="key"
-          type="password"
-          placeholder="API key or read access token"
-          bind:value={tmdbKey}
-          autocomplete="off"
-          onkeydown={(e) => e.key === "Enter" && tmdbKey.trim() && saveTmdb(tmdbKey)}
-        />
-        <button class="primary" onclick={() => saveTmdb(tmdbKey)} disabled={tmdbBusy || !tmdbKey.trim()}>
-          {tmdbBusy ? "Checking…" : "Save"}
-        </button>
-      {/if}
-    </div>
-  </section>
+  <RequestsSettings />
 
-  {#if radarr}<ArrSettings service="radarr" summary={radarr} />{/if}
-  {#if sonarr}<ArrSettings service="sonarr" summary={sonarr} />{/if}
-  {#if bazarr}<BazarrSettings summary={bazarr} />{/if}
+  {#if access.admin}
+    {#if radarr}<ArrSettings service="radarr" summary={radarr} />{/if}
+    {#if sonarr}<ArrSettings service="sonarr" summary={sonarr} />{/if}
+    {#if bazarr}<BazarrSettings summary={bazarr} />{/if}
+  {/if}
 
   {#if style}
     <section>
@@ -378,7 +338,6 @@
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-height: 48px; }
   .row > span:first-child { width: 200px; color: var(--text-dim); }
   .choices { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-  .key { width: 360px; max-width: 100%; }
 
   /* Stepper: the field recipe with − / + inside. */
   .stepper {

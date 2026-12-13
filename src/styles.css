@@ -89,6 +89,9 @@
 
 * { box-sizing: border-box; }
 
+/* Nothing scrolls sideways but the lists in a Carousel (no scrollbar,
+   hover chevrons). */
+html { overflow-x: hidden; }
 html, body {
   margin: 0;
   height: 100%;

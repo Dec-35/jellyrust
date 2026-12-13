@@ -86,8 +86,8 @@
   <h2>{name}</h2>
   {#if !connected || editing}
     <p class="dim small note">
-      {name} adds {service === "radarr" ? "movies" : "shows"} from detail pages. Find the API key in {name} → Settings
-      → General.
+      For administrators: pick releases yourself and follow downloads of {service === "radarr" ? "movies" : "shows"}.
+      Find the API key in {name} → Settings → General.
     </p>
     <div class="row">
       <span>URL</span>

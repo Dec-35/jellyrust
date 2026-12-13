@@ -1,6 +1,6 @@
 [package]
 name = "jellyrust"
-version = "2.3.0"
+version = "2.5.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -26,6 +26,8 @@ fastrand = "2"
 uuid = { version = "1.29.3", features = ["v4"] }
 thiserror = "2.0.21"
 url = "2.5.9"
+# The default requests address: the owner's domain, per the public suffix list.
+psl = "2"
 keyring = { version = "3", features = ["async-secret-service", "tokio", "crypto-rust", "windows-native", "apple-native"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2", "query", "gzip"] }
 tauri-plugin-single-instance = "2"
@@ -36,7 +38,7 @@ libloading = "0.9"
 # Embedded video: the NSView and OpenGL context mpv draws into (same
 # versions as Tauri's tao/wry).
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString", "NSValue", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString", "NSValue", "NSProcessInfo", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
 # Embedded video: the child window mpv draws into.
@@ -46,6 +48,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 # Embedded video: same versions Tauri's wry/tao already pull in.
 gtk = "0.19"
 webkit2gtk = "3.1"
+# HDR video under the window: our own Wayland subsurface with a colour
+# description (wp_color_management_v1), on GTK's connection.
+wayland-client = { version = "0.31", features = ["system", "dlopen"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -99,6 +99,18 @@ impl JellyfinClient {
         Ok(auth)
     }
 
+    /// The signed-in account, with its current rights.
+    pub async fn me(&self) -> Result<AuthUser> {
+        self.get("Users/Me", &[]).await
+    }
+
+    /// Approve another client's Quick Connect code for this account.
+    pub async fn quick_connect_authorize(&self, code: &str) -> Result<()> {
+        let request = self.request(Method::POST, "QuickConnect/Authorize")?.query(&[("code", code)]);
+        Self::send(request).await?;
+        Ok(())
+    }
+
     pub async fn logout(&self) -> Result<()> {
         Self::send(self.request(Method::POST, "Sessions/Logout")?).await?;
         Ok(())

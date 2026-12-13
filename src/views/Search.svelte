@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Library search plus, with a TMDB key, titles the library doesn't have.
+  // Library search plus, with Seerr, titles the library doesn't have.
   import Underwater from "../components/Underwater.svelte";
   import { taste } from "../lib/taste.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
@@ -8,6 +8,7 @@
   import Card from "../components/Card.svelte";
   import Row from "../components/Row.svelte";
   import MissingCard from "../components/MissingCard.svelte";
+  import { access } from "../lib/access.svelte";
   import { api, errorText } from "../lib/api";
   import { nav, type Route } from "../lib/router.svelte";
   import type { BaseItem, TmdbItem } from "../lib/types";
@@ -35,13 +36,13 @@
     entry.memory = { term, searched, results, missing, episodesScroll };
   });
   let loading = $state(false);
-  let tmdb = $state(true);
+  /** Why titles beyond the library aren't searched, if they aren't. */
+  const note = $derived(access.seerr && !access.catalogue ? access.seerr.message : null);
   let input = $state<HTMLInputElement>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
 
   onMount(() => {
-    api.settings().then((s) => (tmdb = s.tmdbConfigured), () => {});
     const list = episodes?.querySelector(".scroller");
     if (list) list.scrollLeft = memory?.episodesScroll ?? 0;
     // The saved results are on screen; refresh them (watched state, or a
@@ -71,10 +72,10 @@
       return;
     }
     loading = true;
-    // Library results show first; TMDB fills in when it answers.
+    // Library results show first; Seerr fills in when it answers.
     api.searchMissing(q).then(
       (m) => mine === seq && (missing = m),
-      (e) => mine === seq && ((missing = []), console.warn("tmdb:", e)),
+      (e) => mine === seq && ((missing = []), console.warn("seerr:", e)),
     );
     try {
       const r = await api.search(q);
@@ -128,13 +129,13 @@
 
   <div class="episodes" bind:this={episodes}
     onscrollcapture={(e) => (episodesScroll = (e.target as HTMLElement).scrollLeft)}>
-    <Row arrows title="Episodes" items={results.filter((i) => i.type === "Episode")} shape="landscape" onactivate={onopen} />
+    <Row title="Episodes" items={results.filter((i) => i.type === "Episode")} shape="landscape" onactivate={onopen} />
   </div>
 
-  {#if searched && !tmdb}
+  {#if searched && note}
     <p class="dim small center">
-      Add a TMDB API key in <button class="link" onclick={() => nav.root({ name: "settings" })}>Settings</button>
-      to also see movies and shows you don't have.
+      Only your library was searched. {note}.
+      <button class="link" onclick={() => nav.root({ name: "settings" })}>Settings</button>
     </p>
   {/if}
 </div>

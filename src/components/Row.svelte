@@ -6,7 +6,7 @@
   import type { Shape } from "../lib/img";
   import type { BaseItem, TmdbItem } from "../lib/types";
 
-  let { title, items, shape = "poster", onactivate, onmenu, missing = [], onmissing, arrows = false }: {
+  let { title, items, shape = "poster", onactivate, onmenu, missing = [], onmissing }: {
     title: string;
     items: BaseItem[];
     shape?: Shape;
@@ -15,15 +15,13 @@
     /** TMDB titles not in the library, shown after `items` (posters only). */
     missing?: TmdbItem[];
     onmissing?: (item: TmdbItem) => void;
-    /** Hover chevrons that scroll the list. */
-    arrows?: boolean;
   } = $props();
 </script>
 
 {#if items.length || (missing.length && onmissing)}
   <section>
     <h2>{title}</h2>
-    <Carousel enabled={arrows}>
+    <Carousel>
       <div class="scroller">
         {#each items as item (item.id)}
           <Card {item} {shape} {onactivate} {onmenu} />
@@ -48,6 +46,5 @@
     padding: var(--focus-room) var(--pad-page);
     margin: calc(6px - var(--focus-room)) 0 calc(10px - var(--focus-room));
     scroll-padding: 0 var(--pad-page);
-    scrollbar-width: thin;
   }
 </style>

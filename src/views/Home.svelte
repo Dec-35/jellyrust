@@ -2,6 +2,7 @@
   import Hero from "../components/Hero.svelte";
   import MissingRow from "../components/MissingRow.svelte";
   import Row from "../components/Row.svelte";
+  import { access } from "../lib/access.svelte";
   import { api, errorText } from "../lib/api";
   import { menu, type MenuAction } from "../lib/menu.svelte";
   import { savedThenFresh } from "../lib/snapshot";
@@ -15,7 +16,7 @@
     onopentmdb: (item: TmdbItem) => void;
   } = $props();
 
-  // TMDB recommendations (cached server-side for hours; empty without a key).
+  // Recommendations (cached server-side for hours; empty without Seerr).
   let recs = $state<RecRow[]>([]);
   $effect(() => {
     savedThenFresh("recommendations", api.recommendations(), (r) => (recs = r)).catch((e) =>
@@ -117,8 +118,8 @@
   {/if}
   {#if hero}<Hero item={hero} {onplay} {onopen} />{/if}
   <div class="rows">
-  <Row arrows title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
-  <Row arrows title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
+  <Row title="Next up" items={home.nextUp} shape="landscape" onactivate={onplay} onmenu={nextUpMenu} />
+  <Row title="Recently added" items={home.latest} onactivate={onopen} onmenu={latestMenu} />
   {#snippet windowToggle()}
     <div class="toggle sm" role="group" aria-label="Popular period">
       {#each [["day", "Today"], ["week", "This week"]] as [w, label] (w)}
@@ -129,13 +130,13 @@
     </div>
   {/snippet}
   {#each recs.slice(0, 1) as row (row.title)}
-    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
-  {#if trendingLoaded}
-    <MissingRow arrows title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
+  {#if trendingLoaded && (trending.length || access.catalogue)}
+    <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
   {/if}
   {#each recs.slice(1) as row (row.title)}
-    <MissingRow arrows title={row.title} items={row.items} onactivate={onopentmdb} />
+    <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
   </div>
 {/if}

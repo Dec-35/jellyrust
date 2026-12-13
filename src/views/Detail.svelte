@@ -4,14 +4,16 @@
   import Check from "@lucide/svelte/icons/check";
   import Carousel from "../components/Carousel.svelte";
   import Play from "@lucide/svelte/icons/play";
+  import RequestButton from "../components/RequestButton.svelte";
   import Row from "../components/Row.svelte";
   import TasteButtons from "../components/TasteButtons.svelte";
   import SubtitleFinder from "../components/SubtitleFinder.svelte";
   import Trailer from "../components/Trailer.svelte";
+  import { access } from "../lib/access.svelte";
   import { api, errorText } from "../lib/api";
   import { clock, episodeCode, resumeTicks, runtime, years } from "../lib/format";
   import { backdropImage, cardImage, logoImage, personImage } from "../lib/img";
-  import type { BaseItem, MediaStream, PlayOptions, TmdbItem } from "../lib/types";
+  import type { BaseItem, MediaStream, PlayOptions, TitleRequest, TmdbItem } from "../lib/types";
   import { nav } from "../lib/router.svelte";
   import { data } from "../lib/ui.svelte";
 
@@ -46,9 +48,11 @@
   });
   let nextUp = $state<BaseItem | null>(null);
   let similar = $state<BaseItem[]>([]);
-  // TMDB recommendations not in the library, after Jellyfin's similar items.
+  // Recommendations not in the library, after Jellyfin's similar items.
   let similarMissing = $state<TmdbItem[]>([]);
   let current = ""; // id being loaded; drops stale responses
+  // A show here may lack seasons that can be requested.
+  let showRequest = $state<TitleRequest | null>(null);
   let trailerShowing = $state(false);
   let bazarr = $state(false);
   /** Item the Subtitles dialog is open for. */
@@ -65,6 +69,7 @@
       nextUp = null;
       similar = [];
       similarMissing = [];
+      showRequest = null;
     }
     error = null;
     try {
@@ -86,6 +91,14 @@
       if (!soft) {
         api.similar(itemId).then((s) => current === itemId && (similar = s), () => {});
         api.libraryRecommendations(itemId).then((m) => current === itemId && (similarMissing = m), () => {});
+      }
+      const tmdbId = Number(it.providerIds?.Tmdb);
+      if (it.type === "Series" && tmdbId) {
+        void access.ready().then(async () => {
+          if (!access.catalogue) return;
+          const r = await api.requestState("tv", tmdbId).catch(() => null);
+          if (current === itemId) showRequest = r;
+        });
       }
       if (it.type === "Series") {
         const [ss, nu] = await Promise.all([api.seasons(itemId), api.seriesNextUp(itemId)]);
@@ -202,6 +215,15 @@
         {#if canFindSubs}
           <button onclick={() => (finding = { id: item!.id, title: item!.name })}><Captions size={18} /> Subtitles</button>
         {/if}
+        {#if showRequest && tasteTarget && (showRequest.request.requestable || ["pending", "approved"].includes(showRequest.request.state))}
+          <RequestButton
+            mediaType="tv"
+            tmdbId={tasteTarget.tmdbId}
+            title={item.name}
+            value={showRequest}
+            onchange={(v) => (showRequest = v)}
+          />
+        {/if}
         {#if tasteTarget}<TasteButtons {...tasteTarget} />{/if}
       </div>
       {#if item.type !== "Series" && (audio.length > 1 || subs.length)}
@@ -290,16 +312,18 @@
   {#if cast.length}
     <section>
       <h2>Cast</h2>
-      <div class="cast">
-        {#each cast as p (p.id + (p.role ?? ""))}
-          {@const img = personImage(p.id, p.primaryImageTag, 120)}
-          <div class="person">
-            <div class="face">{#if img}<img src={img} alt="" loading="lazy" />{/if}</div>
-            <div class="small name">{p.name}</div>
-            {#if p.role}<div class="small dim name">{p.role}</div>{/if}
-          </div>
-        {/each}
-      </div>
+      <Carousel>
+        <div class="cast">
+          {#each cast as p (p.id + (p.role ?? ""))}
+            {@const img = personImage(p.id, p.primaryImageTag, 120)}
+            <div class="person">
+              <div class="face">{#if img}<img src={img} alt="" loading="lazy" />{/if}</div>
+              <div class="small name">{p.name}</div>
+              {#if p.role}<div class="small dim name">{p.role}</div>{/if}
+            </div>
+          {/each}
+        </div>
+      </Carousel>
     </section>
   {/if}
 
@@ -369,7 +393,6 @@
     gap: var(--gap);
     overflow-x: auto;
     scroll-padding: 0 var(--pad-page);
-    scrollbar-width: thin;
   }
   .episodes li { position: relative; flex: none; width: 300px; }
   .episode {
@@ -414,7 +437,7 @@
     background: var(--accent-strong); display: grid; place-items: center;
   }
 
-  .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; scrollbar-width: thin; }
+  .cast { display: flex; gap: var(--gap); overflow-x: auto; padding: 4px var(--pad-page) 8px; }
   .person { flex: none; width: 110px; text-align: center; }
   .face { width: 96px; height: 96px; margin: 0 auto 6px; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg-raised); }
   .face img { width: 100%; height: 100%; object-fit: cover; }

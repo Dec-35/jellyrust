@@ -13,12 +13,11 @@
   import { toast } from "../lib/toast.svelte";
   import type { Release, TmdbDetails } from "../lib/types";
 
-  let { details, arrId, onclose, ongrabbed }: {
+  let { details, arrId, onclose }: {
     details: TmdbDetails;
     /** TMDB id (movies) or TVDB id (shows). */
     arrId: number;
     onclose: () => void;
-    ongrabbed: () => void;
   } = $props();
 
   const service = $derived(details.mediaType === "movie" ? "Radarr" : "Sonarr");
@@ -67,7 +66,6 @@
       });
       grabbed = new Set(grabbed).add(r.guid);
       toast.show(`Sent to the download client: ${r.title}`, 3500);
-      ongrabbed();
     } catch (e) {
       toast.show(errorText(e));
     } finally {

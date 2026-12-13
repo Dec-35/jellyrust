@@ -14,6 +14,7 @@ mod platform;
 mod quality;
 mod player;
 mod secrets;
+mod seerr;
 mod snapshots;
 mod speed;
 mod state;
@@ -76,6 +77,9 @@ pub fn run() {
                 config: Mutex::new(Config::load(&config_dir)),
                 config_dir,
                 client: RwLock::new(None),
+                admin: AtomicBool::new(false),
+                seerr: Default::default(),
+                titles: Default::default(),
                 player: MpvPlayer::new(),
                 image_cache,
                 playing: AtomicUsize::new(0),
@@ -95,6 +99,10 @@ pub fn run() {
             if let Err(e) = app.state::<AppState>().trailers.serve() {
                 eprintln!("[trailers] local server: {e}");
             }
+            // The TMDB key of earlier versions is no longer used.
+            tauri::async_runtime::spawn(async {
+                let _ = secrets::set_api_key("tmdb:api-key", None).await;
+            });
             discover::spawn_history_sync(app.handle().clone());
             downloads::spawn_arrival_watch(app.handle().clone());
             if let Some(w) = app.get_webview_window("main") {
@@ -167,7 +175,6 @@ pub fn run() {
             commands::player_command,
             commands::prepare_trailer,
             discover::search_missing,
-            discover::set_tmdb_key,
             discover::tmdb_details,
             discover::prepare_tmdb_trailer,
             discover::get_recommendations,
@@ -175,8 +182,6 @@ pub fn run() {
             discover::arr_options,
             discover::arr_set_defaults,
             discover::arr_disconnect,
-            discover::arr_state,
-            discover::arr_add,
             discover::arr_releases,
             discover::arr_grab,
             discover::disk_usage,
@@ -196,6 +201,14 @@ pub fn run() {
             bazarr::subtitles_search,
             bazarr::subtitles_download,
             bazarr::subtitles_auto,
+            seerr::commands::get_access,
+            seerr::commands::set_requests_url,
+            seerr::commands::seerr_sign_in,
+            seerr::commands::request_state,
+            seerr::commands::request_servers,
+            seerr::commands::request_media,
+            seerr::commands::my_requests,
+            seerr::commands::cancel_request,
             commands::check_update,
             commands::install_update,
         ])

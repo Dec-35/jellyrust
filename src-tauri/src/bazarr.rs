@@ -284,6 +284,7 @@ pub struct Done {
 
 #[tauri::command]
 pub async fn bazarr_connect(state: State<'_, AppState>, url: String, key: String) -> Result<String> {
+    state.require_admin()?;
     let url = crate::arr::normalize_url(&url)?;
     let key = match key.trim() {
         "" => crate::discover::api_key(&state, KEY_ACCOUNT).await.ok_or_else(|| AppError::Other("Enter the API key".into()))?,
@@ -299,6 +300,7 @@ pub async fn bazarr_connect(state: State<'_, AppState>, url: String, key: String
 
 #[tauri::command]
 pub async fn bazarr_disconnect(state: State<'_, AppState>) -> Result<()> {
+    state.require_admin()?;
     crate::discover::store_key(&state, KEY_ACCOUNT, None).await?;
     let mut cfg = state.config.lock().await;
     cfg.bazarr_url = None;
@@ -307,6 +309,7 @@ pub async fn bazarr_disconnect(state: State<'_, AppState>) -> Result<()> {
 
 #[tauri::command]
 pub async fn subtitles_overview(state: State<'_, AppState>, item_id: String) -> Result<Overview> {
+    state.require_admin()?;
     let bz = client(&state).await?;
     let (_, t) = resolve(&state, &item_id).await?;
     bz.overview(t).await
@@ -314,6 +317,7 @@ pub async fn subtitles_overview(state: State<'_, AppState>, item_id: String) -> 
 
 #[tauri::command]
 pub async fn subtitles_search(state: State<'_, AppState>, item_id: String) -> Result<Vec<Found>> {
+    state.require_admin()?;
     let bz = client(&state).await?;
     let (_, t) = resolve(&state, &item_id).await?;
     bz.search(t).await
@@ -321,6 +325,7 @@ pub async fn subtitles_search(state: State<'_, AppState>, item_id: String) -> Re
 
 #[tauri::command]
 pub async fn subtitles_download(state: State<'_, AppState>, item_id: String, found: Found) -> Result<Done> {
+    state.require_admin()?;
     let bz = client(&state).await?;
     let (jf, t) = resolve(&state, &item_id).await?;
     bz.download(t, &found).await?;
@@ -335,6 +340,7 @@ pub async fn subtitles_auto(
     hi: bool,
     forced: bool,
 ) -> Result<Done> {
+    state.require_admin()?;
     let bz = client(&state).await?;
     let (jf, t) = resolve(&state, &item_id).await?;
     bz.auto(t, &language, hi, forced).await?;

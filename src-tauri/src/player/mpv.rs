@@ -13,6 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, broadcast};
 
+use super::keep_awake::KeepAwake;
 use super::libmpv::Mpv;
 use super::{ButtonKind, PlayRequest, Player, PlayerEvent, PlayerInfo, embed};
 use crate::error::{AppError, Result};
@@ -220,8 +221,17 @@ impl MpvPlayer {
 
     /// What the page's player controls show, observed only when embedded
     /// (ids from 101). time-pos, pause, chapters and sub-delay come from OBSERVED.
-    const UI_OBSERVED: [&str; 7] =
-        ["duration", "volume", "mute", "track-list", "paused-for-cache", "demuxer-cache-time", "media-title"];
+    /// `video-params/gamma` tells HDR video (pq, hlg) for the HDR badge.
+    const UI_OBSERVED: [&str; 8] = [
+        "duration",
+        "volume",
+        "mute",
+        "track-list",
+        "paused-for-cache",
+        "demuxer-cache-time",
+        "media-title",
+        "video-params/gamma",
+    ];
 
     /// Forward a property change to the page's controls; time-pos at most
     /// 4 times a second (the seek bar interpolates in between).
@@ -273,6 +283,8 @@ impl MpvPlayer {
         for (i, name) in Self::OBSERVED.iter().enumerate() {
             mpv.observe(i as u64 + 1, name)?;
         }
+        // For `KeepAwake` (with `pause`, observed above).
+        mpv.observe(99, "idle-active")?;
         // The f key and the controls' button: drive the app window.
         mpv.observe(100, "fullscreen")?;
         for (i, name) in Self::UI_OBSERVED.iter().enumerate() {
@@ -287,8 +299,15 @@ impl MpvPlayer {
                 .spawn(move || {
                     let mut last_pos = f64::NEG_INFINITY;
                     let mut last_emit = std::time::Instant::now();
+                    let mut awake = KeepAwake::default();
                     while let Some(v) = mpv.next_event() {
+                        awake.update(&v);
                         Self::emit_ui_state(&v, &mut last_emit);
+                        if v.get("event").and_then(Value::as_str) == Some("property-change")
+                            && v.get("name").and_then(Value::as_str) == Some("video-params/gamma")
+                        {
+                            embed::video_gamma(v.get("data").and_then(Value::as_str).unwrap_or(""));
+                        }
                         if v.get("name").and_then(Value::as_str) == Some("fullscreen") {
                             if let Some(on) = v.get("data").and_then(Value::as_bool) {
                                 embed::set_fullscreen(on);

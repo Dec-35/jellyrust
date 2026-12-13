@@ -1,6 +1,6 @@
-//! TMDB stills for episodes. Jellyfin's episode images are often generic
-//! placeholders, so with a TMDB key every episode list the app shows gets
-//! TMDB's still for it (`BaseItem::tmdb_still`). Lookups are cached for the
+//! TMDB stills for episodes, through Seerr. Jellyfin's episode images are
+//! often generic placeholders, so with a Seerr every episode list the app
+//! shows gets TMDB's still for it (`BaseItem::tmdb_still`). Lookups are cached for the
 //! session: show → TMDB id, then (show, season) → stills.
 
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::jellyfin::models::BaseItem;
 use crate::jellyfin::JellyfinClient;
 use crate::state::AppState;
-use crate::tmdb::TmdbClient;
+use crate::seerr::Seerr;
 
 type Stills = Arc<HashMap<i32, String>>;
 
@@ -19,7 +19,7 @@ static SHOWS: LazyLock<Mutex<HashMap<String, Option<u64>>>> = LazyLock::new(Defa
 /// (TMDB id, season number) → stills by episode number.
 static SEASONS: LazyLock<Mutex<HashMap<(u64, i32), Stills>>> = LazyLock::new(Default::default);
 
-/// Don't hold a page back for long on a slow TMDB: it gets Jellyfin's images.
+/// Don't hold a page back for long on a slow Seerr: it gets Jellyfin's images.
 const BUDGET: Duration = Duration::from_secs(4);
 
 /// Fill `tmdb_still` on the episodes among `items`.
@@ -28,16 +28,17 @@ pub async fn enrich(state: &AppState, items: &mut [BaseItem]) {
     if keys.is_empty() {
         return;
     }
-    let Some(tmdb) = crate::discover::tmdb_client(state).await else { return };
+    // Signing in must not hold the page back either.
+    let Ok(Ok(seerr)) = tokio::time::timeout(BUDGET, crate::seerr::connect(state, None)).await else { return };
     let Ok(client) = state.client().await else { return };
     keys.sort();
     keys.dedup();
 
     let mut tasks = tokio::task::JoinSet::new();
     for (series_id, season) in keys {
-        let (tmdb, client) = (tmdb.clone(), client.clone());
+        let (seerr, client) = (seerr.clone(), client.clone());
         tasks.spawn(async move {
-            let stills = season_stills(&tmdb, &client, &series_id, season).await;
+            let stills = season_stills(&seerr, &client, &series_id, season).await;
             ((series_id, season), stills)
         });
     }
@@ -65,7 +66,7 @@ fn key(item: &BaseItem) -> Option<(String, i32)> {
     Some((item.series_id.clone()?, item.parent_index_number?))
 }
 
-async fn season_stills(tmdb: &TmdbClient, client: &JellyfinClient, series_id: &str, season: i32) -> Option<Stills> {
+async fn season_stills(seerr: &Seerr, client: &JellyfinClient, series_id: &str, season: i32) -> Option<Stills> {
     let cached = SHOWS.lock().unwrap().get(series_id).copied();
     let tv_id = match cached {
         Some(id) => id?,
@@ -80,7 +81,7 @@ async fn season_stills(tmdb: &TmdbClient, client: &JellyfinClient, series_id: &s
         return Some(s.clone());
     }
     // Errors aren't cached: the next page tries again.
-    let stills = Arc::new(tmdb.season_stills(tv_id, season).await.ok()?);
+    let stills = Arc::new(seerr.season_stills(tv_id, season).await.ok()?);
     SEASONS.lock().unwrap().insert((tv_id, season), stills.clone());
     Some(stills)
 }

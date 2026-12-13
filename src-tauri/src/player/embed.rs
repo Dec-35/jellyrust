@@ -8,14 +8,18 @@
 //!   `gtk::Overlay` above a `gtk::GLArea` and made transparent; mpv draws
 //!   into the GLArea through libmpv's render API (the layering used by
 //!   miteiru and stremio-accru; GL wiring after mpv-examples' GTK sample).
-//! - Windows (WebView2): a child window at the bottom of the app window's
-//!   z-order hosts mpv's own video window (`wid`); WebView2 is transparent
-//!   (`tauri.windows.conf.json`), so the video shows where the page is.
-//!   mpv's window is disabled (input goes to the page) and follows the
-//!   host's size.
+//! - Windows (WebView2): the app window is transparent
+//!   (`tauri.windows.conf.json`) and a borderless window right under it,
+//!   covering its client area, hosts mpv's own video window (`wid`), so the
+//!   video shows where the page is. (Not a child window: WebView2 shows
+//!   through to what is behind the whole window, never to a sibling.) The
+//!   app window is owned by the host, which keeps it above, and the host
+//!   follows its position and size. mpv's window is disabled (input goes to
+//!   the page).
 //! - macOS (WKWebView): an NSView under the web view, drawn into by
-//!   libmpv's render API through an NSOpenGLContext (`embed_macos.rs`);
-//!   the web view stops drawing its background.
+//!   libmpv's render API through a CAOpenGLLayer (`embed_macos.rs`); the
+//!   web view stops drawing its background. HDR video turns the layer to
+//!   BT.2100 PQ on screens with EDR.
 
 use std::sync::{Arc, OnceLock};
 
@@ -38,6 +42,11 @@ pub fn available() -> bool {
     backend::installed() && libmpv::api().is_ok()
 }
 
+/// The video surface can show HDR (or hand it to a system that maps it).
+pub async fn hdr_capable() -> bool {
+    backend::hdr_capable().await
+}
+
 /// mpv options for drawing into the app window (set after mpv's init, so
 /// they win over mpv.conf).
 pub fn video_options() -> Vec<(&'static str, String)> {
@@ -55,6 +64,12 @@ pub async fn attach(mpv: Arc<Mpv>) -> Result<()> {
 pub async fn detach() {
     backend::detach().await;
     emit_value("embedded-player", false);
+}
+
+/// The playing video's transfer function changed (mpv `video-params/gamma`,
+/// "pq" and "hlg" are HDR): the video surface follows where it has to.
+pub fn video_gamma(gamma: &str) {
+    backend::video_gamma(gamma);
 }
 
 /// Tell the page drawing the player controls.
@@ -109,10 +124,19 @@ use other as backend;
 #[path = "embed_macos.rs"]
 mod macos_gl;
 
+#[cfg(target_os = "linux")]
+#[path = "embed_wayland.rs"]
+mod wayland_video;
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
-    pub use super::macos_gl::{installed, video_options};
+    pub use super::macos_gl::{installed, video_gamma, video_options};
+
+    /// EDR screens show it; others get mpv's tone mapping, in the app.
+    pub async fn hdr_capable() -> bool {
+        true
+    }
 
     pub fn install(window: &tauri::WebviewWindow) -> Result<()> {
         window
@@ -157,26 +181,35 @@ mod other {
         Err(AppError::Player("embedded playback isn't supported on this platform".into()))
     }
     pub async fn detach() {}
+    pub fn video_gamma(_gamma: &str) {}
+    pub async fn hdr_capable() -> bool {
+        false
+    }
 }
 
 #[cfg(windows)]
 mod windows {
     use std::sync::atomic::{AtomicIsize, Ordering};
 
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-    use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
+    use std::sync::atomic::AtomicBool;
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{BLACK_BRUSH, ClientToScreen, GetStockObject, HBRUSH};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, GetClientRect, HWND_BOTTOM, RegisterClassW, SW_HIDE, SW_SHOWNA,
-        SWP_NOACTIVATE, SetWindowPos, ShowWindow, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
-        WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_NOPARENTNOTIFY,
+        CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GWLP_HWNDPARENT, GetClientRect, GetWindowLongPtrW, IsIconic,
+        IsWindowVisible, RegisterClassW, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
+        SetWindowPos, ShowWindow, WNDCLASSW, WS_CLIPCHILDREN, WS_DISABLED, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
     use super::*;
 
-    /// The app window and the child window mpv draws into (as isize).
+    /// The app window and the window mpv draws into (as isize).
     static PARENT: AtomicIsize = AtomicIsize::new(0);
     static HOST: AtomicIsize = AtomicIsize::new(0);
+    /// Whether a video is playing: the host shows only then.
+    static WANTED: AtomicBool = AtomicBool::new(false);
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -194,20 +227,38 @@ mod windows {
         if host.is_null() {
             return Err(err(&std::io::Error::last_os_error()));
         }
+        // The app window is owned by the host: an owned window always stays
+        // above its owner, so the host is right under the app window in the
+        // z-order, wherever that goes. An owned window has no taskbar button
+        // unless it asks for one.
+        // SAFETY: both windows belong to this thread.
+        unsafe {
+            let ex = GetWindowLongPtrW(parent, GWL_EXSTYLE);
+            SetWindowLongPtrW(parent, GWL_EXSTYLE, ex | WS_EX_APPWINDOW as isize);
+            SetWindowLongPtrW(parent, GWLP_HWNDPARENT, host as isize);
+        }
         PARENT.store(parent as isize, Ordering::SeqCst);
         HOST.store(host as isize, Ordering::SeqCst);
         place();
-        // mpv's window follows the host; the host follows the app window.
-        window.on_window_event(|e| {
-            if matches!(e, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) {
-                place();
+        // The host follows the app window's client area.
+        window.on_window_event(|e| match e {
+            tauri::WindowEvent::Resized(_)
+            | tauri::WindowEvent::Moved(_)
+            | tauri::WindowEvent::ScaleFactorChanged { .. } => place(),
+            tauri::WindowEvent::Destroyed => {
+                WANTED.store(false, Ordering::SeqCst);
+                place()
             }
+            _ => {}
         });
         Ok(())
     }
 
-    /// The (hidden) child window mpv draws into, covering `parent`'s client
-    /// area. Null on failure.
+    /// The (hidden) top-level window mpv draws into, under the app window
+    /// and covering its client area. WebView2 only shows through to what is
+    /// behind the whole window (the app window is transparent), never to a
+    /// child window beneath it, so the video can't be a child. Null on
+    /// failure.
     fn create_host(parent: HWND) -> HWND {
         let class = wide("JellyRustVideo");
         // SAFETY: plain Win32 window creation on the UI thread; the class
@@ -227,19 +278,19 @@ mod windows {
                 lpszClassName: class.as_ptr(),
             };
             RegisterClassW(&wc);
-            let mut r: RECT = std::mem::zeroed();
-            GetClientRect(parent, &mut r);
+            let (x, y, w, h) = client_area(parent);
             CreateWindowExW(
-                WS_EX_NOPARENTNOTIFY,
+                // No focus, no taskbar button, no Alt-Tab entry.
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 class.as_ptr(),
                 std::ptr::null(),
-                // Disabled: clicks and keys go to the page above.
-                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_DISABLED,
-                0,
-                0,
-                r.right - r.left,
-                r.bottom - r.top,
-                parent,
+                // Disabled: clicks and keys go to the app window above.
+                WS_POPUP | WS_CLIPCHILDREN | WS_DISABLED,
+                x,
+                y,
+                w,
+                h,
+                std::ptr::null_mut(),
                 std::ptr::null_mut(),
                 instance,
                 std::ptr::null(),
@@ -247,24 +298,64 @@ mod windows {
         }
     }
 
+    /// `parent`'s client area in screen coordinates: x, y, width, height.
+    fn client_area(parent: HWND) -> (i32, i32, i32, i32) {
+        // SAFETY: a window of this thread.
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(parent, &mut r);
+            let mut origin = POINT { x: 0, y: 0 };
+            ClientToScreen(parent, &mut origin);
+            (origin.x, origin.y, r.right - r.left, r.bottom - r.top)
+        }
+    }
+
     pub fn installed() -> bool {
         HOST.load(Ordering::SeqCst) != 0
     }
 
+    /// mpv switches the swap chain to the video's colour space itself.
+    pub fn video_gamma(_gamma: &str) {}
+
+    pub async fn hdr_capable() -> bool {
+        true
+    }
+
     pub fn video_options() -> Vec<(&'static str, String)> {
-        vec![
+        let mut options = vec![
             ("wid", HOST.load(Ordering::SeqCst).to_string()),
             ("vo", "gpu-next".into()),
             ("gpu-api", "d3d11".into()),
-            // Bit-block transfer presentation: the picture goes through the
-            // window's own surface, which composites under the transparent
-            // WebView2 like any child window.
-            ("d3d11-flip", "no".into()),
-        ]
+            ("d3d11-flip", flip().into()),
+        ];
+        if flip() == "yes" {
+            // HDR10 needs a flip-model swap chain in 10-bit; mpv then
+            // switches it to the display's colour space (PQ when Windows HDR
+            // is on, SDR otherwise) and tone-maps to what the display takes.
+            options.extend([
+                ("d3d11-output-format", "rgb10_a2".into()),
+                ("d3d11-output-csp", "auto".into()),
+                ("target-colorspace-hint", "yes".into()),
+            ]);
+        } else {
+            // Bit-block transfer is an 8-bit sRGB surface: mpv.conf's
+            // colorspace hint would have it send PQ there (washed out).
+            options.push(("target-colorspace-hint", "no".into()));
+        }
+        options
     }
 
-    /// Size the host to the app window's client area, at the bottom of its
-    /// z-order (under WebView2). UI thread.
+    /// JELLYRUST_D3D11_FLIP=no goes back to bit-block transfer, the SDR-only
+    /// presentation used up to 2.3.
+    fn flip() -> &'static str {
+        match std::env::var("JELLYRUST_D3D11_FLIP").as_deref() {
+            Ok("no") => "no",
+            _ => "yes",
+        }
+    }
+
+    /// Put the host on the app window's client area, shown while a video
+    /// plays and the app window is on screen. UI thread.
     fn place() {
         let (parent, host) = (PARENT.load(Ordering::SeqCst) as HWND, HOST.load(Ordering::SeqCst) as HWND);
         if host.is_null() {
@@ -272,20 +363,18 @@ mod windows {
         }
         // SAFETY: both windows belong to this thread.
         unsafe {
-            let mut r: RECT = std::mem::zeroed();
-            GetClientRect(parent, &mut r);
-            SetWindowPos(host, HWND_BOTTOM, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+            let visible = WANTED.load(Ordering::SeqCst) && IsWindowVisible(parent) != 0 && IsIconic(parent) == 0;
+            if visible {
+                let (x, y, w, h) = client_area(parent);
+                SetWindowPos(host, std::ptr::null_mut(), x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+            }
+            ShowWindow(host, if visible { SW_SHOWNA } else { SW_HIDE });
         }
     }
 
     fn show(on: bool) {
-        let host = HOST.load(Ordering::SeqCst) as HWND;
-        if host.is_null() {
-            return;
-        }
+        WANTED.store(on, Ordering::SeqCst);
         place();
-        // SAFETY: our own window, UI thread.
-        unsafe { ShowWindow(host, if on { SW_SHOWNA } else { SW_HIDE }) };
     }
 
     pub async fn attach(_mpv: Arc<Mpv>) -> Result<()> {
@@ -402,11 +491,22 @@ mod linux {
     use super::*;
     use crate::error::AppError;
     use crate::player::libmpv::{self, Render};
+    use super::wayland_video as wl;
 
-    /// The GLArea and, while playing, mpv's renderer. GTK main thread only.
+    /// The GLArea and, while playing, mpv's renderer; or, where the
+    /// compositor has colour management, our own subsurface under the
+    /// window (`embed_wayland.rs`, HDR). GTK main thread only.
     struct View {
         area: gtk::GLArea,
         render: RefCell<Option<Render>>,
+        /// The area under the webview: where the subsurface goes.
+        overlay: gtk::Overlay,
+        window: gtk::ApplicationWindow,
+        /// GTK's connection with our globals, once tried (`None` inside:
+        /// no subsurface on this system).
+        host: RefCell<Option<Option<wl::Host>>>,
+        video: RefCell<Option<wl::Video>>,
+        mpv: RefCell<Option<Arc<Mpv>>>,
     }
 
     thread_local! {
@@ -417,6 +517,23 @@ mod linux {
 
     pub fn installed() -> bool {
         INSTALLED.load(Ordering::SeqCst)
+    }
+
+    /// HDR video turns the subsurface to BT.2100 PQ (the GLArea is SDR:
+    /// mpv tone-maps).
+    pub fn video_gamma(gamma: &str) {
+        let hdr = matches!(gamma, "pq" | "hlg");
+        gtk::glib::MainContext::default().invoke(move || {
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return };
+                let (mut host, mut video, mpv) = (view.host.borrow_mut(), view.video.borrow_mut(), view.mpv.borrow());
+                if let (Some(Some(host)), Some(video), Some(mpv)) = (host.as_mut(), video.as_mut(), mpv.as_ref()) {
+                    video.set_hdr(host, mpv, hdr);
+                    video.draw();
+                }
+            })
+        });
     }
 
     /// mpv renders for us through the render API.
@@ -447,6 +564,19 @@ mod linux {
         vbox.pack_start(&overlay, true, true, 0);
         overlay.show_all();
         area.hide();
+        // The subsurface follows the area under the webview.
+        overlay.connect_size_allocate(|overlay, _| {
+            let Some(at) = wl::geometry(overlay) else { return };
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return };
+                let (host, mut video) = (view.host.borrow(), view.video.borrow_mut());
+                if let (Some(Some(host)), Some(video)) = (host.as_ref(), video.as_mut()) {
+                    video.place(host, at);
+                    video.draw();
+                }
+            });
+        });
 
         // The page decides what's opaque (its CSS background), so the video
         // shows through only where the player view is transparent.
@@ -457,7 +587,18 @@ mod linux {
             })
             .map_err(|e| err(&e))?;
 
-        VIEW.with(|v| *v.borrow_mut() = Some(View { area, render: RefCell::new(None) }));
+        let gtk_window = window.gtk_window().map_err(|e| err(&e))?;
+        VIEW.with(|v| {
+            *v.borrow_mut() = Some(View {
+                area,
+                render: RefCell::new(None),
+                overlay,
+                window: gtk_window,
+                host: RefCell::new(None),
+                video: RefCell::new(None),
+                mpv: RefCell::new(None),
+            })
+        });
         INSTALLED.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -472,8 +613,13 @@ mod linux {
         VIEW.with(|v| {
             let v = v.borrow();
             let view = v.as_ref().ok_or_else(|| AppError::Player("embedded video isn't set up".into()))?;
-            if view.render.borrow().is_some() {
+            if view.render.borrow().is_some() || view.video.borrow().is_some() {
                 return Ok(()); // already attached (next episode)
+            }
+            match attach_subsurface(view, &mpv) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(e) => eprintln!("[embed] {e}; drawing in the window"),
             }
             view.area.show();
             view.area.realize();
@@ -500,12 +646,105 @@ mod linux {
         })
     }
 
+    /// HDR needs our subsurface (the compositor's colour management).
+    pub async fn hdr_capable() -> bool {
+        on_main(|| {
+            VIEW.with(|v| {
+                let v = v.borrow();
+                let Some(view) = v.as_ref() else { return false };
+                let mut host = view.host.borrow_mut();
+                host.get_or_insert_with(new_host).is_some()
+            })
+        })
+        .await
+        .unwrap_or(false)
+    }
+
+    /// Draw into our own subsurface when the compositor has colour
+    /// management (`Ok(false)`: not on this system).
+    fn attach_subsurface(view: &View, mpv: &Arc<Mpv>) -> Result<bool> {
+        let mut host = view.host.borrow_mut();
+        let host = host.get_or_insert_with(new_host);
+        let Some(host) = host.as_mut() else { return Ok(false) };
+        let at = wl::geometry(&view.overlay).ok_or_else(|| AppError::Player("the video area has no place".into()))?;
+        let mut video = wl::Video::new(host, mpv.clone(), at, get_proc_address, gl().display)?;
+        video.set_render_update(Box::new(|| {
+            gtk::glib::MainContext::default().invoke(|| {
+                VIEW.with(|v| {
+                    if let Some(video) = v.borrow().as_ref().and_then(|view| view.video.try_borrow().ok())
+                        && let Some(video) = video.as_ref()
+                    {
+                        video.draw();
+                    }
+                })
+            });
+        }));
+        video.draw();
+        *view.video.borrow_mut() = Some(video);
+        *view.mpv.borrow_mut() = Some(mpv.clone());
+        // The window commits the subsurface's position.
+        view.window.queue_draw();
+        Ok(true)
+    }
+
+    /// GTK's connection and our globals, if this is Wayland with colour
+    /// management, a see-through window, and not turned off with
+    /// `JELLYRUST_VIDEO_SUBSURFACE=0`.
+    fn new_host() -> Option<wl::Host> {
+        if std::env::var("JELLYRUST_VIDEO_SUBSURFACE").as_deref() == Ok("0") {
+            return None;
+        }
+        let (display, parent) = VIEW.with(|v| {
+            let v = v.borrow();
+            let view = v.as_ref()?;
+            let rgba = WidgetExt::screen(&view.window).and_then(|s| s.rgba_visual());
+            if rgba.is_none() || view.window.visual() != rgba {
+                eprintln!("[embed] the window isn't see-through: no video subsurface");
+                return None;
+            }
+            Some((wl_display()?, wl_surface(&view.window)?))
+        })?;
+        // SAFETY: GTK's display and the window's surface, alive with the app.
+        match unsafe { wl::Host::new(display, parent) } {
+            Ok(h) => Some(h),
+            Err(e) => {
+                eprintln!("[embed] {e}");
+                None
+            }
+        }
+    }
+
+    /// GTK's `wl_display` (Wayland only).
+    pub(super) fn wl_display() -> Option<*mut c_void> {
+        gl().display.filter(|(kind, p)| *kind == libmpv::RENDER_PARAM_WL_DISPLAY && !p.is_null()).map(|(_, p)| p)
+    }
+
+    /// The window's `wl_surface` (Wayland, once mapped).
+    fn wl_surface(window: &gtk::ApplicationWindow) -> Option<*mut c_void> {
+        use gtk::glib::translate::ToGlibPtr;
+        let gdk_window = window.window()?;
+        let ptr: *mut gtk::gdk::ffi::GdkWindow = gdk_window.to_glib_none().0;
+        type Getter = unsafe extern "C" fn(*mut gtk::gdk::ffi::GdkWindow) -> *mut c_void;
+        let this = libloading::os::unix::Library::this();
+        // SAFETY: a GdkWaylandWindow (we're on Wayland), alive.
+        let get = unsafe { this.get::<Getter>(b"gdk_wayland_window_get_wl_surface\0") }.ok()?;
+        let s = unsafe { get(ptr) };
+        (!s.is_null()).then_some(s)
+    }
+
     /// Stop drawing, free the renderer (before mpv is destroyed) and hide
     /// the video surface.
     pub async fn detach() {
         let _ = on_main(|| {
             VIEW.with(|v| {
                 if let Some(view) = v.borrow().as_ref() {
+                    view.mpv.borrow_mut().take();
+                    if let Some(video) = view.video.borrow_mut().take() {
+                        if let Some(Some(host)) = view.host.borrow().as_ref() {
+                            video.close(host);
+                        }
+                        view.window.queue_draw();
+                    }
                     if view.render.borrow().is_some() {
                         view.area.make_current();
                         view.render.borrow_mut().take(); // frees with the context current

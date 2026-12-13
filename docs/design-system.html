@@ -417,7 +417,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   </table>
   <h3>Page anatomy</h3>
   <ul class="rules">
-    <li><b>Header</b>: <code>--header-h</code> tall, sticky, gradient fade, no background panel. Left: Home icon, Movies, Shows tabs. Right: search icon, user icon.</li>
+    <li><b>Header</b>: <code>--header-h</code> tall, sticky, gradient fade with a 10px backdrop blur that fades out towards its bottom edge (icons stay readable over whatever scrolls under), no background panel. Clear (no fade, no blur) until the page has scrolled. Left: Home icon, Movies, Shows tabs. Right: search icon, user icon.</li>
     <li><b>Horizontal edges</b>: every page, row title and scroller starts at <code>--pad-page</code>. Scrollers bleed to the window edge but use <code>scroll-padding</code> so the first card aligns with titles.</li>
     <li><b>Vertical rhythm</b>: rows are separated by 28–32px (<code>--sp-6</code>); a row title sits 12px above its cards.</li>
     <li><b>Reading width</b>: prose (overviews, help) is capped at 70–75ch.</li>
@@ -634,6 +634,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   </div>
   <ul class="rules">
     <li><b>Poster</b> 2:3 at <code>--card-poster</code> for movies, shows, TMDB items. <b>Landscape</b> 16:9 at <code>--card-landscape</code> for episodes and Continue watching.</li>
+    <li><b>Horizontal lists</b> (every card row, episode row and cast list, on every page) never show a scrollbar: they sit in <code>Carousel.svelte</code>, which shows 72px chevron buttons on a black-to-transparent gradient at either end while the mouse is over the list and there's more to scroll. Keyboard and gamepad scroll by moving focus. The page itself never scrolls sideways.</li>
     <li><b>Series page episodes</b>: "Episodes" heading with the season dropdown (field recipe) beside it, then a horizontal row (the home rows' scroller and chevrons) of 300px episode cards: 16:9 still with progress bar and watched check, "N. Title", runtime (no synopsis). The next-up episode has an <code>--accent</code> ring and an "Up next" chip, and the row opens scrolled to it. The subtitles button (Bazarr) sits on the still, always visible.</li>
     <li><b>Episode images</b>: with a TMDB key, every episode card (home rows, show page, search) shows TMDB's still, Jellyfin's own episode images being often generic. Without a key, or when TMDB has none, Jellyfin's image stays.</li>
     <li><b>No episode pages</b>: episodes never get a page of their own. "Open details", "More info", search results and any other link to an episode open its show's page.</li>
@@ -787,6 +788,7 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-s
     <li>Skip intro / Next episode: bottom right, raised surface, filled with <code>--accent</code> left to right during the autoplay countdown.</li>
     <li>Player menus (episodes, subtitles, audio) use <code>.player-menu</code>: the popover opening upwards, with roomier rows than app menus (44px rows, 8×12 padding, <code>--radius</code>), a bold header separated by a 1px <code>--border</code> line, and the current entry on <code>--row-hover</code>. They're read from the sofa, over video.</li>
     <li>Icons over video use <code>--text</code>, hover <code>--overlay</code>.</li>
+    <li>HDR video: a <code>.tag</code> after the title in the top bar says its dynamic range ("Dolby Vision", "HDR10" or "HLG"). Nothing for SDR.</li>
   </ul>
 </section>
 
