@@ -15,15 +15,15 @@
 - **v2.2.2 — validated (branch `v2.2.2`).** Embedded mpv (Linux), our own player controls, TMDB episode stills, trailers on the home hero.
 - **v2.3.0 — released 2026-12-07 (from branch `v2.2.3`).** The Windows build (NSIS installer from CI, bundled player stack) and the embedded player on every OS: Windows and macOS pass CI (installer, disk image, embedded video tests); still to try on real Windows and Mac hardware.
 
-- **Phase 6 — built, to test (2026-12-13).** Media requests through Seerr: catalogue, requests, My requests, admin-only Radarr/Sonarr/Bazarr, TMDB key removed. Not yet run against a real Seerr.
+- **Phase 6 — built, to test (2026-12-13).** Released in v2.5.0. Media requests through Seerr: catalogue, requests, My requests, admin-only Radarr/Sonarr/Bazarr, TMDB key removed. Not yet run against a real Seerr.
 
 ## Stack and architecture
 
 - **Shell:** Tauri 2. It is not Electron: it uses the system webview (WebKitGTK on Linux, WebView2 on Windows) and ships no bundled Chromium or Node. Binaries are a few MB and use far less memory.
 - **Front end:** Svelte 5 + TypeScript + Vite, with no UI framework. Svelte compiles to plain DOM updates with no virtual DOM and a very small runtime, which makes it the lightest practical option for a UI this size. Use plain CSS with design tokens (custom properties) instead of Tailwind or a component library.
-- **Backend services:** Jellyfin (library, auth, watch state), TMDB (free API: search, details, recommendations), and Radarr/Sonarr (adding titles, interactive release search, download status). Nothing extra runs server-side.
+- **Backend services:** Jellyfin (library, auth, watch state), Seerr (search, details, recommendations, requests), and for administrators Radarr/Sonarr (interactive release search, download status) and Bazarr (subtitles).
 - **Player:** an external mpv process controlled over JSON IPC (v1), with the mpv render API embedded in the window as the v2 goal.
-- **Rust modules:** `jellyfin` (API client), `tmdb` (search, details, recommendations), `discover` (recommendations + Radarr/Sonarr commands), `arr` (Radarr/Sonarr client), `player` (mpv control, behind a trait), `config` (settings and per-title state), `secrets` (keyring access), `platform` (OS-specific paths and binaries, split with `cfg`).
+- **Rust modules:** `jellyfin` (API client), `seerr` (sign-in, catalogue, requests), `tmdb` (the types for titles from Seerr), `discover` (recommendations + Radarr/Sonarr commands), `arr` (Radarr/Sonarr client), `player` (mpv control, behind a trait), `config` (settings and per-title state), `secrets` (keyring access), `platform` (OS-specific paths and binaries, split with `cfg`).
 - **Rule:** the front end never talks to services directly. It calls Tauri commands, so API keys and tokens stay on the Rust side.
 
 **App ID:** `fr.akelio.JellyRust`

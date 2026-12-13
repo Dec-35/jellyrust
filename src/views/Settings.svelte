@@ -19,6 +19,7 @@
   let trailers = $state(true);
   let embedded = $state(true);
   let embeddedAvailable = $state(false);
+  let hdrInApp = $state(true);
   let radarr = $state<ArrSummary | null>(null);
   let version = $state("");
   let sonarr = $state<ArrSummary | null>(null);
@@ -48,6 +49,7 @@
         trailers = s.trailers;
         embedded = s.embeddedPlayer;
         embeddedAvailable = s.embeddedAvailable;
+        hdrInApp = s.hdrInApp;
         radarr = s.radarr;
         sonarr = s.sonarr;
         bazarr = s.bazarr;
@@ -162,7 +164,9 @@
           onclick={() => setEmbedded(!embedded)}
         ></button>
       </div>
-      <p class="dim small note">HDR videos always open in mpv's own window, which keeps HDR intact.</p>
+      {#if !hdrInApp}
+        <p class="dim small note">On this system, HDR videos open in mpv's own window.</p>
+      {/if}
     {/if}
   </section>
 
@@ -315,7 +319,7 @@
       {:else if appUpdate.phase === "downloading"}
         <span class="dim small">Downloading… {Math.round(appUpdate.progress * 100)}%</span>
       {:else if appUpdate.phase === "opened"}
-        <span class="dim small">Opened the installer: confirm it, then restart JellyRust.</span>
+        <span class="dim small">Downloaded: finish installing, then restart JellyRust.</span>
       {:else}
         <button onclick={() => checkForUpdate(true)} disabled={appUpdate.phase === "checking"}>
           {appUpdate.phase === "checking" ? "Checking…" : "Check for updates"}

@@ -1,7 +1,7 @@
 [package]
 name = "jellyrust"
 version = "2.5.1"
-description = "A Tauri App"
+description = "Jellyfin client with mpv playback"
 authors = ["you"]
 edition = "2024"
 

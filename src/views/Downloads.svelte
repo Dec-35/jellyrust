@@ -148,7 +148,7 @@
     {#each data.errors as e (e)}<p class="error small">{e}</p>{/each}
 
     {#if empty}
-      <p class="dim">Nothing downloading. Titles you add from a detail page show up here.</p>
+      <p class="dim">Nothing downloading. Approved requests and releases you pick show up here.</p>
     {/if}
 
     {#if data.queue.length}

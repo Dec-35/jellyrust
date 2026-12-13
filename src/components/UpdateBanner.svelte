@@ -20,6 +20,9 @@
               open:
             </p>
             <code>{update.path}</code>
+          {:else if update.path.endsWith(".exe") || update.path.endsWith(".msi")}
+            <p class="dim small">Follow the installer, then restart JellyRust. If nothing opened, run:</p>
+            <code>{update.path}</code>
           {:else}
             <p class="dim small">
               Confirm in your software center, then restart JellyRust. If nothing opened, run:

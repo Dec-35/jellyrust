@@ -1,7 +1,7 @@
 //! Update check against the project's GitHub releases. The app downloads the
 //! release file for its platform and hands it to the system installer
 //! (KDE Discover / GNOME Software for the Flatpak, Finder for the macOS disk
-//! image, later the Windows installer), so it needs no permission to modify
+//! image, the Windows installer), so it needs no permission to modify
 //! itself.
 
 use std::path::PathBuf;

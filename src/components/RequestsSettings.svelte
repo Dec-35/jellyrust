@@ -41,8 +41,8 @@
 <section>
   <h2>Requests</h2>
   <p class="dim small note">
-    A Seerr server lets you find movies and shows that aren't in your library and request them. You're signed in with
-    your Jellyfin account.
+    A Seerr server lets you find movies and shows that aren't in your library and request them. You sign in with your
+    Jellyfin account.
   </p>
   {#if !seerr}
     <p class="dim small">Checking…</p>
@@ -53,7 +53,11 @@
         <span class="status-ok">Connected</span>
         <span class="dim small">{seerr.url}</span>
       {:else}
-        <span class="status-warn">{seerr.message}</span>
+        <span class="status-warn">
+          {seerr.state === "none" && !seerr.defaultUrl
+            ? "Enter your Seerr address: it's only found automatically for an https Jellyfin domain."
+            : seerr.message}
+        </span>
       {/if}
     </div>
     {#if seerr.state === "password"}

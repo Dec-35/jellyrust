@@ -122,6 +122,7 @@ export interface AppInfo {
   version: string;
   flatpak: boolean;
   macApp: boolean;
+  windows: boolean;
   tv: boolean;
   player: PlayerInfo;
 }
@@ -173,6 +174,8 @@ export interface Settings {
   embeddedPlayer: boolean;
   /** This system can draw video inside the window. */
   embeddedAvailable: boolean;
+  /** HDR plays inside the window too. */
+  hdrInApp: boolean;
   radarr: ArrSummary;
   sonarr: ArrSummary;
   bazarr: { url: string; hasKey: boolean };
