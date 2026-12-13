@@ -108,6 +108,110 @@ No Streamystats or Seerr: TMDB (free key) plus Radarr/Sonarr's own APIs.
 - **Quality of life:** multiple profiles, a "new episodes" notification.
 - **Distribution:** publish to a personal Flatpak repo, or to Flathub, so updates come from `flatpak update` (which also handles auto-update on Bazzite). Windows gets the Tauri updater.
 
+## Phase 6: Media requests (the last phase, agreed 2026-12-13)
+
+Seerr is the base for everyone: finding titles the library doesn't have, and asking for them. Radarr, Sonarr and Bazarr stay as extras for Jellyfin administrators. **Every feature has one entry point and talks to one service.**
+
+This replaces Phase 4's "no Seerr" choice, its direct TMDB calls and its "Add to Radarr/Sonarr" button. There is no TMDB key any more.
+
+### Who gets what
+
+| Feature | Entry point | Service | Who |
+|---|---|---|---|
+| Search for missing titles, detail page, cast, trailers | Search, detail page | Seerr | Everyone |
+| Trending, recommendations, "More like this" | Home, detail page | Seerr | Everyone |
+| Episode stills | Episode lists | Seerr | Everyone |
+| Request a movie or seasons | **Request** button | Seerr | Everyone |
+| Status of your requests, cancel while pending | **My requests** | Seerr | Everyone |
+| Quality profile and folder for a request | Request dialog | Seerr | Admins |
+| Interactive release search | Detail page | Radarr/Sonarr | Admins |
+| Downloads: queue, speed, remove and find another, search again | **Downloads** | Radarr/Sonarr | Admins |
+| Disk usage | Account popup | Radarr/Sonarr | Admins |
+| Subtitle search and download | Subtitles dialog | Bazarr | Admins |
+| Approve or decline | Seerr's web interface | Seerr | Admin, outside the app |
+
+- **Admin** means the Jellyfin account is an administrator (`Policy.IsAdministrator`), read at sign-in and again when a session is restored.
+- An admin feature also needs its service set up in Settings. Those settings stay one per app (no quick user switching yet), and are neither shown nor used for a non-admin who signs in on the same computer.
+- Jellyfin's role only decides what the app shows. What Seerr allows (auto-approval, choosing a profile) follows the Seerr user's permissions, so read them from `/auth/me` and hide what would be refused.
+- Interactive search on a title Radarr/Sonarr don't have yet adds it there without an automatic search, as today. It doesn't go through Seerr, which would start its own search; Seerr sees the title at its next sync.
+
+### Requests URL
+
+Default: `https://requests.<registrable domain of the Jellyfin URL>` (`movies.example.com` → `requests.example.com`). Settings has a field to change it or turn it off.
+
+- Use the public suffix list (`psl` crate), not "replace the first label": for `name.duckdns.org` that would give `requests.duckdns.org`, which belongs to someone else.
+- No default for an IP address, `localhost`, a single-label host or a plain `http` Jellyfin URL. These need the Settings field.
+- `GET /api/v1/status` must answer like Seerr before the app signs in.
+
+Without a Seerr, the library and playback work as usual. Missing-title search, trending, recommendations and requests are hidden, with a note in Settings saying why.
+
+### Sign-in (Jellyfin account, no password stored)
+
+1. Quick Connect, with no input from the user, so it also works for people already signed in when they upgrade:
+   - `POST {seerr}/api/v1/auth/jellyfin/quickconnect/initiate` → `code`, `secret`
+   - `POST {jellyfin}/QuickConnect/Authorize?code=…` with the app's Jellyfin token
+   - `POST {seerr}/api/v1/auth/jellyfin/quickconnect/authenticate` with `secret` → `connect.sid` cookie
+2. If Quick Connect is off or fails: ask for the Jellyfin password once and `POST /api/v1/auth/jellyfin`. At the login screen the typed password can be used straight away.
+3. Keep only the cookie, in the keyring, per user and server. On 401 (it lasts 30 days), sign in again once. On 429, wait; don't retry in a loop (sign-in is limited to 5 a minute).
+4. Signing out of the app calls `POST /api/v1/auth/logout` and deletes the cookie.
+
+Never put Seerr's API key in the app: it is an admin key.
+
+A server that receives the Quick Connect approval or the password can act as that user on Jellyfin, so both go only to the URL derived above (HTTPS) or one the user typed.
+
+### Catalogue
+
+Seerr passes on TMDB's data through its own API.
+
+| Need | Seerr endpoint |
+|---|---|
+| Search | `/search?query=` |
+| Detail, cast, trailers | `/movie/{id}`, `/tv/{id}` |
+| Episode stills | `/tv/{id}/season/{n}` |
+| More like this, recommendation seeds | `/movie/{id}/recommendations`, `/tv/{id}/recommendations` |
+| Trending | `/discover/trending` |
+
+- Posters and stills still load from TMDB's public image host, which needs no key.
+- Seerr doesn't say which videos are official, so trailer choice can only rank by type and size.
+- The public limit is 10 requests a second (burst 30), so cap how many run at once.
+- History, thumbs and recommendation blending stay in the app.
+
+### Requesting and following up
+
+- **Request button:** shows get a season picker (`seasons: [1,2]` or `"all"`; seasons already available or requested are disabled). `POST /api/v1/request` with `{mediaType, mediaId, seasons}`; `mediaId` is the TMDB id. An admin's request is approved at once if their Seerr user allows it.
+- **Button states**, from `mediaInfo` and its requests: Request → Waiting for approval → Approved (with progress when `downloadStatus` has it; Seerr refreshes it about once a minute) → Available. Also Declined (can ask again) and Failed.
+- **Errors in plain words:** 403 no permission or quota reached, 409 already requested, 202 no seasons left.
+- **My requests:** `GET /api/v1/request?requestedBy=<own id>`, so admins see only their own here too, with **Cancel** while pending (`DELETE /api/v1/request/{id}`). The list has ids only, so cache titles and posters.
+- **Notifications:** reuse the arrival watcher for "is ready to watch", and add one when a request is declined.
+
+### Code
+
+- `seerr.rs` (new): client for session, catalogue and requests, with tests against recorded responses.
+- `tmdb.rs`: keep the shared types, drop the TMDB client. Remove the key from Settings and delete the stored one.
+- `requests.rs`: Seerr is the list of requests; keep only what notifications need.
+- `arr.rs`, `discover.rs`: remove the direct add. Interactive search, queue and disk usage stay.
+- `jellyfin`: read the administrator flag. `commands.rs`: report to the UI what this user can do, so the front end never guesses, and refuse admin commands for non-admins.
+- `config.rs`: `requestsUrl` (unset = derived, empty = off).
+- `TmdbDetail.svelte`, `Detail.svelte`, `Downloads.svelte`, `Settings.svelte`, `Search.svelte`, `Home.svelte`.
+
+### Order of work
+
+1. **Spike:** the Quick Connect sign-in against the real server with a non-admin account. Everything else depends on it. (Creates that user in Seerr.)
+2. Requests URL, session handling, administrator flag and feature gating.
+3. Catalogue from Seerr, then remove TMDB.
+4. Request button and season picker, then remove the direct add.
+5. My requests, cancel, notifications.
+6. Settings and error states; test on a clean profile, as an admin and as a normal user.
+
+### What the Seerr server needs
+
+- Jellyfin sign-in on, and Quick Connect on in Jellyfin.
+- Default permissions of **Request** without auto-approval, so new users' requests wait for an administrator.
+- A notification agent, so administrators hear about new requests.
+- Its `/api/` reachable at the requests URL. The web interface, where requests are approved, needn't be.
+
+**Done when:** a new non-admin user on a fresh install signs in with no extra setup, finds a missing title, requests it, sees it pending, and gets notified once it's approved and in the library; and an admin still has interactive search, downloads and subtitles.
+
 ## Risks and how to handle them
 
 | Risk | Mitigation |
