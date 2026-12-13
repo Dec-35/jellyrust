@@ -15,6 +15,8 @@
 - **v2.2.2 — validated (branch `v2.2.2`).** Embedded mpv (Linux), our own player controls, TMDB episode stills, trailers on the home hero.
 - **v2.3.0 — released 2026-12-07 (from branch `v2.2.3`).** The Windows build (NSIS installer from CI, bundled player stack) and the embedded player on every OS: Windows and macOS pass CI (installer, disk image, embedded video tests); still to try on real Windows and Mac hardware.
 
+- **Phase 6 — built, to test (2026-12-13).** Media requests through Seerr: catalogue, requests, My requests, admin-only Radarr/Sonarr/Bazarr, TMDB key removed. Not yet run against a real Seerr.
+
 ## Stack and architecture
 
 - **Shell:** Tauri 2. It is not Electron: it uses the system webview (WebKitGTK on Linux, WebView2 on Windows) and ships no bundled Chromium or Node. Binaries are a few MB and use far less memory.

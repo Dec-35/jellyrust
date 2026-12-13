@@ -1,26 +1,30 @@
 // Typed wrappers over Tauri commands. The UI never calls services directly.
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Access,
   AppInfo,
   ArrOptions,
   ArrService,
-  ArrState,
   BaseItem,
   Disk,
   Downloads,
   FoundSubtitle,
   Home,
   ItemsPage,
+  MyRequest,
   PlayOptions,
   PublicSystemInfo,
   Quality,
   RecRow,
   Release,
   RequestArg,
+  RequestOptions,
+  RequestServer,
   SessionInfo,
   Settings,
   SubtitleOverview,
   SubtitleStyle,
+  TitleRequest,
   TmdbDetails,
   TmdbItem,
   UpdateInfo,
@@ -56,7 +60,15 @@ export const api = {
   setAutoplay: (enabled: boolean) => invoke<void>("set_autoplay", { enabled }),
   setSubtitleStyle: (style: SubtitleStyle) => invoke<SubtitleStyle>("set_subtitle_style", { style }),
   searchMissing: (term: string) => invoke<TmdbItem[]>("search_missing", { term }),
-  setTmdbKey: (key: string) => invoke<void>("set_tmdb_key", { key }),
+  access: () => invoke<Access>("get_access"),
+  setRequestsUrl: (url: string | null) => invoke<void>("set_requests_url", { url }),
+  seerrSignIn: (password: string) => invoke<void>("seerr_sign_in", { password }),
+  requestState: (mediaType: string, tmdbId: number) => invoke<TitleRequest>("request_state", { mediaType, tmdbId }),
+  requestServers: (mediaType: string) => invoke<RequestServer[]>("request_servers", { mediaType }),
+  requestMedia: (mediaType: string, tmdbId: number, seasons: number[] | null, options: RequestOptions | null) =>
+    invoke<TitleRequest>("request_media", { mediaType, tmdbId, seasons, options }),
+  myRequests: () => invoke<MyRequest[]>("my_requests"),
+  cancelRequest: (id: number) => invoke<void>("cancel_request", { id }),
   recommendations: (refresh = false) => invoke<RecRow[]>("get_recommendations", { refresh }),
   tmdbDetails: (mediaType: string, tmdbId: number) => invoke<TmdbDetails>("tmdb_details", { mediaType, tmdbId }),
   prepareTmdbTrailer: (mediaType: string, tmdbId: number) =>
@@ -67,10 +79,6 @@ export const api = {
   arrSetDefaults: (service: ArrService, qualityProfileId: number, rootFolder: string) =>
     invoke<void>("arr_set_defaults", { service, qualityProfileId, rootFolder }),
   arrDisconnect: (service: ArrService) => invoke<void>("arr_disconnect", { service }),
-  /** `id`: TMDB id for movies, TVDB id for shows. */
-  arrState: (mediaType: string, id: number) => invoke<ArrState>("arr_state", { mediaType, id }),
-  arrAdd: (mediaType: string, id: number, request?: RequestArg) =>
-    invoke<ArrState>("arr_add", { mediaType, id, request: request ?? null }),
   arrReleases: (mediaType: string, id: number, season?: number) =>
     invoke<Release[]>("arr_releases", { mediaType, id, season: season ?? null }),
   libraryRecommendations: (itemId: string) => invoke<TmdbItem[]>("library_recommendations", { itemId }),

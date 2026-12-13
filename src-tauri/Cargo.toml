@@ -26,6 +26,8 @@ fastrand = "2"
 uuid = { version = "1.29.3", features = ["v4"] }
 thiserror = "2.0.21"
 url = "2.5.9"
+# The default requests address: the owner's domain, per the public suffix list.
+psl = "2"
 keyring = { version = "3", features = ["async-secret-service", "tokio", "crypto-rust", "windows-native", "apple-native"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2", "query", "gzip"] }
 tauri-plugin-single-instance = "2"

@@ -1,7 +1,9 @@
 //! Tauri commands: the only API the front end can reach.
 
+use std::sync::atomic::Ordering;
+
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, Manager, State};
 
 use crate::config::SessionInfo;
 use crate::error::{AppError, Result};
@@ -60,7 +62,6 @@ pub struct Settings {
     /// Setting, and whether this system can do it at all.
     embedded_player: bool,
     embedded_available: bool,
-    tmdb_configured: bool,
     radarr: ArrSummary,
     sonarr: ArrSummary,
     bazarr: BazarrSummary,
@@ -113,12 +114,17 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         ArrSummary::new(cfg_arr.0, crate::discover::arr_key(&state, Service::Radarr).await.is_some()),
         ArrSummary::new(cfg_arr.1, crate::discover::arr_key(&state, Service::Sonarr).await.is_some()),
     );
+    let (cfg_arr, bazarr) = if state.is_admin() {
+        (cfg_arr, bazarr)
+    } else {
+        let none = || ArrSummary::new(ArrConfig::default(), false);
+        ((none(), none()), BazarrSummary { url: String::new(), has_key: false })
+    };
     Ok(Settings {
         autoplay_next,
         trailers,
         embedded_player,
         embedded_available: crate::player::embed::available(),
-        tmdb_configured: crate::discover::tmdb_client(&state).await.is_some(),
         radarr: cfg_arr.0,
         sonarr: cfg_arr.1,
         bazarr,
@@ -193,7 +199,7 @@ pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Res
     {
         item = client.item(&series_id).await?;
     }
-    // TMDB's trailers first when there's a key: its list says each video's
+    // Seerr's (TMDB's) trailers first: its list says each video's
     // resolution (best first), where Jellyfin's single link is often a
     // low-resolution upload. Jellyfin's links stay as the fallback.
     let mut urls = Vec::new();
@@ -204,8 +210,8 @@ pub async fn prepare_trailer(state: State<'_, AppState>, item_id: String) -> Res
     };
     let tmdb_id = item.provider_ids.get("Tmdb").and_then(|v| v.parse::<u64>().ok());
     if let (Some(media_type), Some(tmdb_id)) = (media_type, tmdb_id)
-        && let Some(tmdb) = crate::discover::tmdb_client(&state).await
-        && let Ok(details) = tmdb.details(media_type, tmdb_id).await
+        && let Ok(seerr) = crate::seerr::connect(&state, None).await
+        && let Ok(details) = seerr.details(media_type, tmdb_id).await
     {
         urls = details.trailers;
     }
@@ -282,6 +288,7 @@ pub async fn server_info(state: State<'_, AppState>, server_url: String) -> Resu
 
 #[tauri::command]
 pub async fn login(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     server_url: String,
     username: String,
@@ -292,6 +299,7 @@ pub async fn login(
     let mut client = JellyfinClient::new(state.http.clone(), &server_url, &device_id)?;
     let info = client.public_info().await?;
     let auth = client.authenticate(&username, &password).await?;
+    let is_admin = auth.user.policy.is_administrator;
     secrets::set_token(&server_url, &auth.user.id, &auth.access_token).await?;
 
     let session = SessionInfo {
@@ -299,6 +307,7 @@ pub async fn login(
         server_name: info.server_name,
         user_id: auth.user.id,
         user_name: auth.user.name,
+        is_admin,
     };
     {
         let mut cfg = state.config.lock().await;
@@ -307,6 +316,15 @@ pub async fn login(
         cfg.save(&state.config_dir)?;
     }
     *state.client.write().await = Some(client);
+    state.admin.store(is_admin, Ordering::SeqCst);
+    crate::seerr::reset(&state).await;
+    // Sign in to Seerr while the password is at hand (only used if it has no
+    // saved session), without holding up the app.
+    tauri::async_runtime::spawn(async move {
+        if crate::seerr::connect(&app.state::<AppState>(), Some(&password)).await.is_ok() {
+            let _ = app.emit("seerr-ready", ());
+        }
+    });
     Ok(session)
 }
 
@@ -317,12 +335,22 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<Sessio
         let cfg = state.config.lock().await;
         (cfg.session.clone(), cfg.device_id.clone())
     };
-    let Some(session) = session else { return Ok(None) };
+    let Some(mut session) = session else { return Ok(None) };
     let Some(token) = secrets::get_token(&session.server_url, &session.user_id).await? else {
         return Ok(None);
     };
     let client = JellyfinClient::new(state.http.clone(), &session.server_url, &device_id)?
         .with_session(&session.user_id, &token);
+    // Rights may have changed; offline, the last known ones stand.
+    if let Ok(Ok(me)) = tokio::time::timeout(std::time::Duration::from_secs(4), client.me()).await
+        && me.policy.is_administrator != session.is_admin
+    {
+        session.is_admin = me.policy.is_administrator;
+        let mut cfg = state.config.lock().await;
+        cfg.session = Some(session.clone());
+        cfg.save(&state.config_dir)?;
+    }
+    state.admin.store(session.is_admin, Ordering::SeqCst);
     *state.client.write().await = Some(client);
     Ok(Some(session))
 }
@@ -330,6 +358,8 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<Sessio
 #[tauri::command]
 pub async fn logout(state: State<'_, AppState>) -> Result<()> {
     let _ = state.player.stop().await;
+    crate::seerr::sign_out(&state).await;
+    state.admin.store(false, Ordering::SeqCst);
     if let Some(client) = state.client.write().await.take() {
         let _ = client.logout().await; // best effort: server may be unreachable
     }

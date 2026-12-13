@@ -2,6 +2,7 @@
   import Hero from "../components/Hero.svelte";
   import MissingRow from "../components/MissingRow.svelte";
   import Row from "../components/Row.svelte";
+  import { access } from "../lib/access.svelte";
   import { api, errorText } from "../lib/api";
   import { menu, type MenuAction } from "../lib/menu.svelte";
   import { savedThenFresh } from "../lib/snapshot";
@@ -15,7 +16,7 @@
     onopentmdb: (item: TmdbItem) => void;
   } = $props();
 
-  // TMDB recommendations (cached server-side for hours; empty without a key).
+  // Recommendations (cached server-side for hours; empty without Seerr).
   let recs = $state<RecRow[]>([]);
   $effect(() => {
     savedThenFresh("recommendations", api.recommendations(), (r) => (recs = r)).catch((e) =>
@@ -131,7 +132,7 @@
   {#each recs.slice(0, 1) as row (row.title)}
     <MissingRow title={row.title} items={row.items} onactivate={onopentmdb} />
   {/each}
-  {#if trendingLoaded}
+  {#if trendingLoaded && (trending.length || access.catalogue)}
     <MissingRow title="Popular" items={trending} onactivate={onopentmdb} actions={windowToggle} always />
   {/if}
   {#each recs.slice(1) as row (row.title)}

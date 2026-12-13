@@ -81,30 +81,6 @@ pub struct RootFolder {
     pub free_space: Option<u64>,
 }
 
-/// A title as Radarr/Sonarr knows it.
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ArrState {
-    /// Radarr movie id / Sonarr series id once added.
-    pub id: Option<i64>,
-    pub monitored: bool,
-    /// Movie file present / all monitored episodes present.
-    pub complete: bool,
-    /// Sonarr: episodes on disk vs. monitored ("12/24").
-    pub episodes: Option<(i64, i64)>,
-    pub downloads: Vec<Download>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Download {
-    pub title: String,
-    /// 0..=1
-    pub progress: f64,
-    pub status: String,
-    pub time_left: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -199,22 +175,6 @@ fn parse_release(v: &Value) -> Option<Release> {
         rejected: v.get("rejected").and_then(Value::as_bool).unwrap_or(false),
         rejections: strings(v.get("rejections").unwrap_or(&Value::Null)),
         full_season: v.get("fullSeason").and_then(Value::as_bool).unwrap_or(false),
-    })
-}
-
-fn parse_download(v: &Value) -> Option<Download> {
-    let size = v.get("size").and_then(Value::as_f64).unwrap_or(0.0);
-    let left = v.get("sizeleft").and_then(Value::as_f64).unwrap_or(0.0);
-    Some(Download {
-        title: v.get("title")?.as_str()?.to_owned(),
-        progress: if size > 0.0 { ((size - left) / size).clamp(0.0, 1.0) } else { 0.0 },
-        status: v
-            .get("trackedDownloadState")
-            .or_else(|| v.get("status"))
-            .and_then(Value::as_str)
-            .unwrap_or("queued")
-            .to_owned(),
-        time_left: v.get("timeleft").and_then(Value::as_str).map(str::to_owned),
     })
 }
 
@@ -532,31 +492,6 @@ impl ArrClient {
         self.send(self.req(reqwest::Method::POST, "command").json(&cmd)).await.map(|_| ())
     }
 
-    pub async fn state(&self, id: i64) -> Result<ArrState> {
-        let Some(item) = self.find(id).await? else { return Ok(ArrState::default()) };
-        let arr_id = item.get("id").and_then(Value::as_i64);
-        let queue = match (self.service, arr_id) {
-            (Service::Radarr, Some(i)) => self.get(&format!("queue/details?movieId={i}")).await?,
-            (Service::Sonarr, Some(i)) => self.get(&format!("queue/details?seriesId={i}")).await?,
-            _ => Value::Null,
-        };
-        let downloads = queue.as_array().map(|a| a.iter().filter_map(parse_download).collect()).unwrap_or_default();
-        let (complete, episodes) = match self.service {
-            Service::Radarr => (item.get("hasFile").and_then(Value::as_bool).unwrap_or(false), None),
-            Service::Sonarr => {
-                let have = item.pointer("/statistics/episodeFileCount").and_then(Value::as_i64).unwrap_or(0);
-                let want = item.pointer("/statistics/episodeCount").and_then(Value::as_i64).unwrap_or(0);
-                (want > 0 && have >= want, Some((have, want)))
-            }
-        };
-        Ok(ArrState {
-            id: arr_id,
-            monitored: item.get("monitored").and_then(Value::as_bool).unwrap_or(false),
-            complete,
-            episodes,
-            downloads,
-        })
-    }
 
     /// Add the title (if needed) with the configured defaults. `search`
     /// starts an automatic search. Returns the Radarr/Sonarr id.
@@ -691,10 +626,4 @@ mod tests {
         assert_eq!(paths, vec!["/mnt/media", "/"]);
     }
 
-    #[test]
-    fn download_progress() {
-        let v: Value = serde_json::from_str(r#"{"title":"t","size":200,"sizeleft":50,"trackedDownloadState":"downloading","timeleft":"00:10:00"}"#).unwrap();
-        let d = parse_download(&v).unwrap();
-        assert_eq!((d.progress, d.status.as_str()), (0.75, "downloading"));
-    }
 }

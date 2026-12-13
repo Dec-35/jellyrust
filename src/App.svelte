@@ -1,9 +1,11 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import { access } from "./lib/access.svelte";
   import { api, errorText } from "./lib/api";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
   import House from "@lucide/svelte/icons/house";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ContextMenu from "./components/ContextMenu.svelte";
@@ -25,6 +27,7 @@
   import Home from "./views/Home.svelte";
   import Library from "./views/Library.svelte";
   import Login from "./views/Login.svelte";
+  import Requests from "./views/Requests.svelte";
   import Search from "./views/Search.svelte";
   import Settings from "./views/Settings.svelte";
   import TmdbDetail from "./views/TmdbDetail.svelte";
@@ -56,6 +59,7 @@
     });
     const unlisten = [
       listen("playback-stopped", () => data.invalidate()),
+      listen("seerr-ready", () => void access.load()),
       listen<string>("playback-error", (e) => toast.show(e.payload, 8000)),
       listen<{ title: string; itemId?: string | null }>("request-arrived", (e) => {
         toast.show(`“${e.payload.title}” is in your library`, 5000);
@@ -71,6 +75,7 @@
 
   $effect(() => {
     if (!session) return;
+    void access.load();
     void taste.load();
     savedThenFresh("views", api.views(), (v) => (views = v)).catch((e) => {
       if (!views.length) toast.show(errorText(e));
@@ -90,7 +95,7 @@
     requestAnimationFrame(onScroll);
   });
 
-  // Header Downloads button: shown once Radarr/Sonarr is set up, with the
+  // Header Downloads button: shown to admins once Radarr/Sonarr is set up, with the
   // number of downloads in progress.
   let downloadsOn = $state(false);
   let activeDownloads = $state(0);
@@ -119,6 +124,8 @@
 
   async function logout() {
     await api.logout().catch((e) => toast.show(errorText(e)));
+    access.clear();
+    downloadsOn = false;
     session = null;
     views = [];
     nav.root({ name: "home" });
@@ -218,6 +225,17 @@
     <button class="icon-btn" class:active={route.name === "search"} onclick={() => nav.root({ name: "search" })} aria-label="Search">
       <SearchIcon size={20} />
     </button>
+    {#if access.catalogue}
+      <button
+        class="icon-btn"
+        class:active={route.name === "requests"}
+        onclick={() => nav.root({ name: "requests" })}
+        aria-label="My requests"
+        title="My requests"
+      >
+        <ListChecks size={20} />
+      </button>
+    {/if}
     {#if downloadsOn}
       <button
         class="icon-btn badge-host"
@@ -247,6 +265,8 @@
       {/key}
     {:else if route.name === "settings"}
       <Settings />
+    {:else if route.name === "requests"}
+      <Requests onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {:else if route.name === "downloads"}
       <Downloads onopentmdb={openTmdb} onopenitem={(id) => nav.push({ name: "item", id })} />
     {/if}

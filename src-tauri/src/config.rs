@@ -66,6 +66,9 @@ pub struct SessionInfo {
     pub server_name: String,
     pub user_id: String,
     pub user_name: String,
+    /// Jellyfin administrator, as of the last sign-in or start.
+    #[serde(default)]
+    pub is_admin: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -90,6 +93,8 @@ pub struct Config {
     pub radarr: crate::arr::ArrConfig,
     pub sonarr: crate::arr::ArrConfig,
     pub bazarr_url: Option<String>,
+    /// Seerr's address: unset = derived from the Jellyfin URL, empty = off.
+    pub requests_url: Option<String>,
     /// Subtitle appearance per Jellyfin user id.
     pub subtitle_styles: HashMap<String, SubtitleStyle>,
     /// Subtitle delay in seconds per title (see `subtitles::delay_key`).

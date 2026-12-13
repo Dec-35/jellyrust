@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use serde::Serialize;
 use tokio::sync::{Mutex, RwLock};
@@ -15,6 +15,11 @@ pub struct AppState {
     pub config_dir: PathBuf,
     pub config: Mutex<Config>,
     pub client: RwLock<Option<JellyfinClient>>,
+    /// The signed-in user is a Jellyfin administrator.
+    pub admin: AtomicBool,
+    pub seerr: Mutex<crate::seerr::Slot>,
+    /// Title, poster and year by "movie:id"/"tv:id", for the request list.
+    pub titles: Mutex<std::collections::HashMap<String, (String, Option<String>, Option<i32>)>>,
     pub player: MpvPlayer,
     pub image_cache: PathBuf,
     /// Playbacks currently loaded in the player (reported to Jellyfin).
@@ -95,5 +100,14 @@ pub struct ExternalSubtitle {
 impl AppState {
     pub async fn client(&self) -> Result<JellyfinClient> {
         self.client.read().await.clone().ok_or(AppError::NotLoggedIn)
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.admin.load(Ordering::SeqCst)
+    }
+
+    /// Radarr, Sonarr and Bazarr are for administrators.
+    pub fn require_admin(&self) -> Result<()> {
+        self.is_admin().then_some(()).ok_or_else(|| AppError::Other("Only an administrator can do that".into()))
     }
 }

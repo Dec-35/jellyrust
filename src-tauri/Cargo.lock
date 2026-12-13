@@ -2005,6 +2005,7 @@ dependencies = [
  "libloading 0.9.1",
  "objc2",
  "objc2-foundation",
+ "psl",
  "reqwest",
  "serde",
  "serde_json",
@@ -3095,6 +3096,21 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "psl"
+version = "2.1.278"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a389ccc4db30e33615745df51ee7462554c95526b733c449030cb429db8e44df"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
+name = "psl-types"
+version = "2.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
 
 [[package]]
 name = "quick-xml"

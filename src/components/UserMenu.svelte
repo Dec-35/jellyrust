@@ -6,6 +6,7 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import { tick } from "svelte";
+  import { access } from "../lib/access.svelte";
   import { api } from "../lib/api";
   import type { Disk, SessionInfo } from "../lib/types";
 
@@ -73,7 +74,9 @@
           <div class="server dim">{session.serverName}</div>
         </div>
       </div>
-      {#if disks === null}
+      {#if !access.admin}
+        <!-- Disk space comes from Radarr/Sonarr: administrators only. -->
+      {:else if disks === null}
         <div class="disk dim">Checking disk space…</div>
       {:else if disks.length}
         {#each disks as d (d.path)}

@@ -1,6 +1,6 @@
-//! Discovery: TMDB search/details/recommendations for titles the library
-//! doesn't have, and handing them to Radarr (movies) / Sonarr (shows).
-//! All keys stay here (keyring); the UI only sees results.
+//! Discovery: search, details and recommendations (from Seerr) for titles
+//! the library doesn't have, and an administrator's direct work with Radarr
+//! (movies) / Sonarr (shows). All keys stay here (keyring).
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -8,15 +8,15 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::State;
 
-use crate::arr::{ArrClient, ArrConfig, ArrOptions, ArrState, Disk, Release, Service};
+use crate::arr::{ArrClient, ArrConfig, ArrOptions, Disk, Release, Service};
 use crate::error::{AppError, Result};
 use crate::history::{self, History};
 use crate::jellyfin::JellyfinClient;
 use crate::secrets;
+use crate::seerr::{self, Unavailable};
 use crate::state::AppState;
-use crate::tmdb::{self, TmdbClient, TmdbDetails, TmdbItem};
+use crate::tmdb::{self, TmdbDetails, TmdbItem};
 
-const TMDB_ACCOUNT: &str = "tmdb:api-key";
 const OWNED_TTL: Duration = Duration::from_secs(300);
 const RECS_TTL: Duration = Duration::from_secs(6 * 3600);
 
@@ -40,16 +40,8 @@ pub async fn store_key(state: &AppState, account: &str, key: Option<&str>) -> Re
     Ok(())
 }
 
-pub async fn tmdb_client(state: &AppState) -> Option<TmdbClient> {
-    api_key(state, TMDB_ACCOUNT).await.map(|k| TmdbClient::new(state.http.clone(), k))
-}
-
 pub async fn arr_key(state: &AppState, service: Service) -> Option<String> {
     api_key(state, service.key_account()).await
-}
-
-async fn tmdb_or_err(state: &AppState) -> Result<TmdbClient> {
-    tmdb_client(state).await.ok_or_else(|| AppError::Other("Add a TMDB API key in Settings first".into()))
 }
 
 /// Library titles by TMDB key (`movie:<id>`) → Jellyfin id, cached briefly.
@@ -70,46 +62,47 @@ fn owned_key(media_type: &str, id: u64) -> String {
     format!("{media_type}:{id}")
 }
 
-// ---------- TMDB ----------
+// ---------- Catalogue (Seerr) ----------
 
-/// TMDB movies and shows matching `term` that the library doesn't have
-/// (empty without a TMDB key).
+/// Seerr, or `None` where there is none to use. Unreachable is an error, so
+/// saved home rows stay on screen.
+async fn catalogue(state: &AppState) -> Result<Option<std::sync::Arc<seerr::Seerr>>> {
+    match seerr::connect(state, None).await {
+        Ok(s) => Ok(Some(s)),
+        Err(Unavailable::Off | Unavailable::NoUrl) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Movies and shows matching `term` that the library doesn't have (empty
+/// without Seerr).
 #[tauri::command]
 pub async fn search_missing(state: State<'_, AppState>, term: String) -> Result<Vec<TmdbItem>> {
     let term = term.trim();
-    let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
+    let Some(seerr) = catalogue(&state).await? else { return Ok(vec![]) };
     if term.is_empty() {
         return Ok(vec![]);
     }
     let client = state.client().await?;
-    let (found, owned) = tokio::join!(tmdb.search(term), owned(&state, &client));
+    let (found, owned) = tokio::join!(seerr.search(term), owned(&state, &client));
     let owned = owned?;
     Ok(found?.into_iter().filter(|i| !owned.contains_key(&owned_key(&i.media_type, i.tmdb_id))).take(20).collect())
 }
 
-/// Save (after checking it) or clear (empty) the TMDB key.
-#[tauri::command]
-pub async fn set_tmdb_key(state: State<'_, AppState>, key: String) -> Result<()> {
-    let key = key.trim();
-    if key.is_empty() {
-        store_key(&state, TMDB_ACCOUNT, None).await?;
-    } else {
-        TmdbClient::new(state.http.clone(), key.to_owned()).verify().await?;
-        store_key(&state, TMDB_ACCOUNT, Some(key)).await?;
-    }
-    *state.recommendations.lock().await = None;
-    Ok(())
-}
-
-/// A TMDB title page. Its recommendations skip what the library has;
+/// A title page. Its recommendations skip what the library has;
 /// `libraryItemId` is set when the library has the title itself.
 #[tauri::command]
 pub async fn tmdb_details(state: State<'_, AppState>, media_type: String, tmdb_id: u64) -> Result<TmdbDetails> {
-    let tmdb = tmdb_or_err(&state).await?;
+    let seerr = seerr::connect(&state, None).await?;
     let client = state.client().await?;
-    let (details, owned) = tokio::join!(tmdb.details(&media_type, tmdb_id), owned(&state, &client));
+    let (details, recommendations, owned) = tokio::join!(
+        seerr.details(&media_type, tmdb_id),
+        seerr.recommendations(&media_type, tmdb_id),
+        owned(&state, &client)
+    );
     let (mut details, owned) = (details?, owned?);
     details.library_item_id = owned.get(&owned_key(&media_type, tmdb_id)).cloned();
+    details.recommendations = recommendations.unwrap_or_default();
     details.recommendations.retain(|i| !owned.contains_key(&owned_key(&i.media_type, i.tmdb_id)));
     Ok(details)
 }
@@ -118,7 +111,7 @@ pub async fn tmdb_details(state: State<'_, AppState>, media_type: String, tmdb_i
 /// minus what the library has: they follow Jellyfin's own "More like this".
 #[tauri::command]
 pub async fn library_recommendations(state: State<'_, AppState>, item_id: String) -> Result<Vec<TmdbItem>> {
-    let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
+    let Some(seerr) = catalogue(&state).await? else { return Ok(vec![]) };
     let client = state.client().await?;
     let mut item = client.item(&item_id).await?;
     if item.item_type == "Episode" || item.item_type == "Season" {
@@ -131,7 +124,7 @@ pub async fn library_recommendations(state: State<'_, AppState>, item_id: String
         _ => return Ok(vec![]),
     };
     let Some(id) = item.provider_ids.get("Tmdb").and_then(|t| t.parse().ok()) else { return Ok(vec![]) };
-    let (recs, owned) = tokio::join!(tmdb.recommendations(kind, id), owned(&state, &client));
+    let (recs, owned) = tokio::join!(seerr.recommendations(kind, id), owned(&state, &client));
     let owned = owned?;
     let disliked = crate::taste::load(&state).await.disliked();
     Ok(recs?
@@ -143,13 +136,13 @@ pub async fn library_recommendations(state: State<'_, AppState>, item_id: String
         .collect())
 }
 
-/// Background trailer for a TMDB page (same cache as library trailers).
+/// Background trailer for a title page (same cache as library trailers).
 #[tauri::command]
 pub async fn prepare_tmdb_trailer(state: State<'_, AppState>, media_type: String, tmdb_id: u64) -> Result<Option<String>> {
     if !state.config.lock().await.trailers() {
         return Ok(None);
     }
-    let details = tmdb_or_err(&state).await?.details(&media_type, tmdb_id).await?;
+    let details = seerr::connect(&state, None).await?.details(&media_type, tmdb_id).await?;
     let key = format!("tmdb-{media_type}-{tmdb_id}");
     Ok(state.trailers.get(&key, &details.trailers).await?.and_then(|p| state.trailers.url(&p)))
 }
@@ -167,12 +160,12 @@ pub async fn get_trending(state: State<'_, AppState>, window: String) -> Result<
 }
 
 async fn trending_inner(state: &AppState, window: String) -> Result<Vec<TmdbItem>> {
-    let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
+    let Some(seerr) = catalogue(state).await? else { return Ok(vec![]) };
     let cached = state.trending.lock().await.get(&window).filter(|(at, _)| at.elapsed() < TRENDING_TTL).map(|(_, l)| l.clone());
     let list = match cached {
         Some(l) => l,
         None => {
-            let l = tmdb.trending(&window).await?;
+            let l = seerr.trending(&window).await?;
             state.trending.lock().await.insert(window, (Instant::now(), l.clone()));
             l
         }
@@ -297,7 +290,7 @@ pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> R
 }
 
 async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<RecRow>> {
-    let Some(tmdb) = tmdb_client(&state).await else { return Ok(vec![]) };
+    let Some(seerr) = catalogue(state).await? else { return Ok(vec![]) };
     if let Err(e) = sync_history(&state).await {
         eprintln!("[history] sync: {e}");
     }
@@ -342,8 +335,8 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
 
     let mut tasks = tokio::task::JoinSet::new();
     for (i, (_, kind, id)) in seeds.iter().cloned().enumerate() {
-        let tmdb = tmdb.clone();
-        tasks.spawn(async move { (i, tmdb.recommendations(&kind, id).await) });
+        let seerr = seerr.clone();
+        tasks.spawn(async move { (i, seerr.recommendations(&kind, id).await) });
     }
     let mut lists = vec![Vec::new(); seeds.len()];
     while let Some(res) = tasks.join_next().await {
@@ -379,6 +372,7 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
 // ---------- Radarr / Sonarr ----------
 
 async fn arr(state: &AppState, service: Service) -> Result<(ArrClient, ArrConfig)> {
+    state.require_admin()?;
     let cfg = match service {
         Service::Radarr => state.config.lock().await.radarr.clone(),
         Service::Sonarr => state.config.lock().await.sonarr.clone(),
@@ -408,6 +402,7 @@ async fn save_arr(state: &AppState, service: Service, f: impl FnOnce(&mut ArrCon
 /// from. Keeps earlier picks that still exist, else picks the first ones.
 #[tauri::command]
 pub async fn arr_connect(state: State<'_, AppState>, service: Service, url: String, key: String) -> Result<ArrOptions> {
+    state.require_admin()?;
     let url = crate::arr::normalize_url(&url)?;
     let key = match key.trim() {
         "" => arr_key(&state, service).await.ok_or_else(|| AppError::Other("Enter the API key".into()))?,
@@ -463,6 +458,7 @@ pub async fn arr_set_defaults(
     quality_profile_id: i64,
     root_folder: String,
 ) -> Result<()> {
+    state.require_admin()?;
     save_arr(&state, service, move |c| {
         c.quality_profile_id = Some(quality_profile_id);
         c.root_folder = Some(root_folder);
@@ -472,30 +468,9 @@ pub async fn arr_set_defaults(
 
 #[tauri::command]
 pub async fn arr_disconnect(state: State<'_, AppState>, service: Service) -> Result<()> {
+    state.require_admin()?;
     store_key(&state, service.key_account(), None).await?;
     save_arr(&state, service, |c| *c = ArrConfig::default()).await
-}
-
-/// `id`: TMDB id for movies, TVDB id for shows.
-#[tauri::command]
-pub async fn arr_state(state: State<'_, AppState>, media_type: String, id: i64) -> Result<ArrState> {
-    arr(&state, Service::for_media(&media_type)?).await?.0.state(id).await
-}
-
-/// Add with the default profile/folder and start an automatic search.
-#[tauri::command]
-pub async fn arr_add(
-    state: State<'_, AppState>,
-    media_type: String,
-    id: i64,
-    request: Option<crate::downloads::RequestArg>,
-) -> Result<ArrState> {
-    let (client, cfg) = arr(&state, Service::for_media(&media_type)?).await?;
-    client.add(id, &cfg, true).await?;
-    if let Some(r) = request {
-        crate::downloads::record(&state, &media_type, r).await;
-    }
-    client.state(id).await
 }
 
 /// Interactive search (adds the title first, without searching, if needed).

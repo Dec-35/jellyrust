@@ -19,6 +19,7 @@ export type Route =
   | { name: "search"; memory?: SearchMemory }
   | { name: "settings" }
   | { name: "downloads" }
+  | { name: "requests" }
   | { name: "tmdb"; mediaType: "movie" | "tv"; tmdbId: number };
 
 interface Entry {

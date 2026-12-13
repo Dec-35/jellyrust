@@ -1,6 +1,7 @@
-//! The Downloads page: Radarr and Sonarr's queues together, plus the titles
-//! requested from this app (searching / downloading / arrived). A watcher
-//! notices when a request lands in Jellyfin and notifies the user.
+//! The Downloads page (administrators): Radarr and Sonarr's queues together,
+//! plus the titles asked for from this app (searching / downloading /
+//! arrived). A watcher notices, for every user, when a request lands in
+//! Jellyfin or is declined, and notifies them.
 
 use std::time::Duration;
 
@@ -51,12 +52,19 @@ async fn user_id(state: &AppState) -> Option<String> {
     state.config.lock().await.session.as_ref().map(|s| s.user_id.clone())
 }
 
-/// Remember a title requested from the app (after add or grab).
-pub async fn record(state: &AppState, media_type: &str, arg: RequestArg) {
+/// Change the signed-in user's records, and save them.
+async fn edit(state: &AppState, change: impl FnOnce(&mut Requests)) {
     let Some(user) = user_id(state).await else { return };
     let _lock = state.requests_lock.lock().await;
     let mut reqs = Requests::load(&state.config_dir, &user);
-    reqs.add(Request {
+    change(&mut reqs);
+    if let Err(e) = reqs.save(&state.config_dir, &user) {
+        eprintln!("[requests] {e}");
+    }
+}
+
+fn new_record(media_type: &str, arg: RequestArg) -> Request {
+    Request {
         media_type: media_type.to_owned(),
         tmdb_id: arg.tmdb_id,
         arr_id: arg.arr_id,
@@ -66,15 +74,42 @@ pub async fn record(state: &AppState, media_type: &str, arg: RequestArg) {
         requested_at: history::now(),
         arrived_at: None,
         item_id: None,
-    });
-    if let Err(e) = reqs.save(&state.config_dir, &user) {
-        eprintln!("[requests] {e}");
+        request_id: None,
+        awaiting_approval: false,
+        was_owned: false,
     }
+}
+
+/// Remember a release grabbed in an interactive search.
+pub async fn record(state: &AppState, media_type: &str, arg: RequestArg) {
+    let r = new_record(media_type, arg);
+    edit(state, |reqs| reqs.add(r)).await;
+}
+
+/// Remember a request made in Seerr.
+pub async fn record_request(
+    state: &AppState,
+    media_type: &str,
+    arg: RequestArg,
+    request_id: i64,
+    awaiting_approval: bool,
+    was_owned: bool,
+) {
+    let r = Request { request_id: Some(request_id), awaiting_approval, was_owned, ..new_record(media_type, arg) };
+    edit(state, |reqs| reqs.add(r)).await;
+}
+
+/// A Seerr request was withdrawn.
+pub async fn forget_seerr_request(state: &AppState, request_id: i64) {
+    edit(state, |reqs| {
+        reqs.remove_request(request_id);
+    })
+    .await;
 }
 
 /// Fill in missing posters from requests or TMDB (cached for the session).
 async fn fill_posters(state: &AppState, queue: &mut [QueueItem], requests: &[Request]) {
-    let tmdb = crate::discover::tmdb_client(state).await;
+    let seerr = crate::seerr::connect(state, None).await.ok();
     for item in queue.iter_mut().filter(|i| i.poster.is_none()) {
         let Some(id) = item.tmdb_id else { continue };
         let key = history::key(&item.media_type, id);
@@ -86,8 +121,8 @@ async fn fill_posters(state: &AppState, queue: &mut [QueueItem], requests: &[Req
             item.poster = p.clone();
             continue;
         }
-        let Some(tmdb) = &tmdb else { continue };
-        let poster = tmdb.details(&item.media_type, id).await.ok().and_then(|d| d.poster);
+        let Some(seerr) = &seerr else { continue };
+        let poster = seerr.details(&item.media_type, id).await.ok().and_then(|d| d.poster);
         state.posters.lock().await.insert(key, poster.clone());
         item.poster = poster;
     }
@@ -110,6 +145,9 @@ async fn measure_speeds(state: &AppState, queue: &mut [QueueItem]) {
 #[tauri::command]
 pub async fn get_downloads(state: State<'_, AppState>, live: Option<bool>) -> Result<Downloads> {
     let (mut queue, mut errors, mut configured) = (Vec::new(), Vec::new(), false);
+    if !state.is_admin() {
+        return Ok(Downloads { queue, requests: vec![], errors, configured });
+    }
     for service in [Service::Radarr, Service::Sonarr] {
         let Ok(client) = crate::discover::arr_client(&state, service).await else { continue };
         configured = true;
@@ -140,6 +178,8 @@ pub async fn get_downloads(state: State<'_, AppState>, live: Option<bool>) -> Re
     };
     let requests = requests
         .into_iter()
+        // Nothing to search for before approval, or without an id there.
+        .filter(|r| r.arrived_at.is_some() || (!r.awaiting_approval && r.arr_id != 0))
         .map(|r| {
             let state = if r.arrived_at.is_some() {
                 "arrived"
@@ -187,36 +227,53 @@ struct Arrived {
 /// One pass: mark requests found in the library, notify about them.
 async fn check_arrivals<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &AppState) -> Result<()> {
     let Some(user) = user_id(state).await else { return Ok(()) };
-    if Requests::load(&state.config_dir, &user).pending().next().is_none() {
+    let before = Requests::load(&state.config_dir, &user);
+    if before.pending().next().is_none() {
         return Ok(());
+    }
+    // Only needed (and only asked) while a Seerr request is open.
+    let mut seerr = None;
+    if before.pending().any(|r| r.request_id.is_some())
+        && let Ok(s) = crate::seerr::connect(state, None).await
+    {
+        match s.my_requests().await {
+            Ok((list, complete)) => {
+                let states: std::collections::HashMap<i64, String> = list.into_iter().map(|e| (e.id, e.state)).collect();
+                seerr = Some((states, complete));
+            }
+            Err(e) => eprintln!("[requests] {e}"),
+        }
     }
     let client = state.client().await?;
     let owned = client.owned_tmdb_ids().await?;
-    let arrived = {
+    let changes = {
         let _lock = state.requests_lock.lock().await;
         let mut reqs = Requests::load(&state.config_dir, &user);
-        let arrived = reqs.mark_arrived(&owned, history::now());
-        if !arrived.is_empty() {
+        let changes = reqs.update(&owned, seerr.as_ref().map(|(s, complete)| (s, *complete)), history::now());
+        if changes.dirty {
             reqs.save(&state.config_dir, &user)?;
         }
-        arrived
+        changes
     };
-    if arrived.is_empty() {
+    for r in &changes.declined {
+        notify(app, &r.title, format!("Your request for {} was declined.", r.title));
+    }
+    if changes.arrived.is_empty() {
         return Ok(());
     }
     // The library changed: refresh the "owned" cache too.
     *state.owned_tmdb.lock().await = Some((user, std::time::Instant::now(), owned));
-    for r in arrived {
-        notify(app, &r);
+    for r in changes.arrived {
+        let what = if r.media_type == "tv" { "is in your library" } else { "is ready to watch" };
+        notify(app, &r.title, format!("{} {what}.", r.title));
         let _ = app.emit("request-arrived", Arrived { title: r.title.clone(), item_id: r.item_id.clone() });
     }
     Ok(())
 }
 
-fn notify<R: tauri::Runtime>(app: &tauri::AppHandle<R>, r: &Request) {
+fn notify<R: tauri::Runtime>(app: &tauri::AppHandle<R>, title: &str, body: String) {
     use tauri_plugin_notification::NotificationExt;
-    let what = if r.media_type == "tv" { "is in your library" } else { "is ready to watch" };
-    let res = app.notification().builder().title(&r.title).body(format!("{} {what}.", r.title)).show();
+    let res = app.notification().builder().title(title).body(body).show();
     if let Err(e) = res {
         eprintln!("[requests] notification: {e}");
     }

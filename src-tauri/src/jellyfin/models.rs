@@ -25,6 +25,14 @@ pub struct AuthResult {
 pub struct AuthUser {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub policy: UserPolicy,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct UserPolicy {
+    pub is_administrator: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
