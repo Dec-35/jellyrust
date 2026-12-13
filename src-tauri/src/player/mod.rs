@@ -2,6 +2,7 @@
 //! inside the app window (libmpv render API, `embed`).
 
 pub mod embed;
+mod keep_awake;
 pub mod libmpv;
 pub mod mpv;
 

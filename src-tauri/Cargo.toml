@@ -36,7 +36,7 @@ libloading = "0.9"
 # Embedded video: the NSView and OpenGL context mpv draws into (same
 # versions as Tauri's tao/wry).
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString", "NSValue", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString", "NSValue", "NSProcessInfo", "objc2-core-foundation"] }
 
 [target.'cfg(windows)'.dependencies]
 # Embedded video: the child window mpv draws into.
