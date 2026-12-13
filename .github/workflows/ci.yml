@@ -1,14 +1,15 @@
 name: CI
 
+# Pushing a branch doesn't run CI: only a pull request, a release tag or a
+# manual run (Actions tab, or `gh workflow run ci.yml --ref <branch>`).
 on:
   push:
-    # main, and version branches (v2.2.3...) before they're merged.
-    branches: [main, 'v[0-9]*']
     # Tags vX.Y.Z publish a GitHub release with the Flatpak, the macOS disk
     # images and the Windows installer attached; the app's update check
     # (src-tauri/src/updates.rs) looks there.
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
