@@ -22,6 +22,7 @@ pub struct AppInfo {
     flatpak: bool,
     /// Running from the macOS app bundle.
     mac_app: bool,
+    windows: bool,
     /// Couch/TV mode: fullscreen, larger UI, controller-first (`--tv` or `JELLYRUST_TV=1`).
     tv: bool,
     player: PlayerInfo,
@@ -59,9 +60,14 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
 pub struct Settings {
     autoplay_next: bool,
     trailers: bool,
+    error_reports: bool,
+    /// This build has somewhere to send them.
+    error_reports_available: bool,
     /// Setting, and whether this system can do it at all.
     embedded_player: bool,
     embedded_available: bool,
+    /// HDR plays in the window too; if not, it opens in mpv's own.
+    hdr_in_app: bool,
     radarr: ArrSummary,
     sonarr: ArrSummary,
     bazarr: BazarrSummary,
@@ -121,10 +127,13 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         ((none(), none()), BazarrSummary { url: String::new(), has_key: false })
     };
     Ok(Settings {
+        error_reports: state.config.lock().await.error_reports(),
+        error_reports_available: crate::report::available(),
         autoplay_next,
         trailers,
         embedded_player,
         embedded_available: crate::player::embed::available(),
+        hdr_in_app: crate::player::embed::available() && crate::player::embed::hdr_capable().await,
         radarr: cfg_arr.0,
         sonarr: cfg_arr.1,
         bazarr,
@@ -138,6 +147,14 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 pub async fn set_autoplay(state: State<'_, AppState>, enabled: bool) -> Result<()> {
     let mut cfg = state.config.lock().await;
     cfg.autoplay_next = Some(enabled);
+    cfg.save(&state.config_dir)
+}
+
+#[tauri::command]
+pub async fn set_error_reports(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    crate::report::set_enabled(enabled);
+    let mut cfg = state.config.lock().await;
+    cfg.error_reports = Some(enabled);
     cfg.save(&state.config_dir)
 }
 
@@ -272,7 +289,7 @@ pub struct UpdateArg {
 
 #[tauri::command]
 pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo> {
-    Ok(AppInfo { version: env!("CARGO_PKG_VERSION"), flatpak: platform::is_flatpak(), mac_app: platform::mac_resources().is_some(), tv: tv_mode_requested(), player: state.player.info().await })
+    Ok(AppInfo { version: env!("CARGO_PKG_VERSION"), flatpak: platform::is_flatpak(), mac_app: platform::mac_resources().is_some(), windows: cfg!(windows), tv: tv_mode_requested(), player: state.player.info().await })
 }
 
 #[tauri::command]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { report } from "../lib/report";
   // Background trailer for a detail page. The backend downloads it (yt-dlp)
   // while the banner shows; once it's ready it fades in over the banner at
   // low volume, and fades back out when it ends.
@@ -59,7 +60,10 @@
     onplay={() => (paused = false)}
     onpause={() => (paused = true)}
     onended={() => (showing = false)}
-    onerror={() => (showing = false)}
+    onerror={() => {
+      report("warning", "trailer", `video error ${video?.error?.code}: ${video?.error?.message}`);
+      showing = false;
+    }}
   ></video>
   <div class="shade" class:visible={showing}></div>
   {#if showing}

@@ -17,8 +17,11 @@
   let defaults: SubtitleStyle | null = null;
   let autoplay = $state(true);
   let trailers = $state(true);
+  let errorReports = $state(true);
+  let errorReportsAvailable = $state(false);
   let embedded = $state(true);
   let embeddedAvailable = $state(false);
+  let hdrInApp = $state(true);
   let radarr = $state<ArrSummary | null>(null);
   let version = $state("");
   let sonarr = $state<ArrSummary | null>(null);
@@ -46,8 +49,11 @@
         defaults = s.defaultSubtitleStyle;
         autoplay = s.autoplayNext;
         trailers = s.trailers;
+        errorReports = s.errorReports;
+        errorReportsAvailable = s.errorReportsAvailable;
         embedded = s.embeddedPlayer;
         embeddedAvailable = s.embeddedAvailable;
+        hdrInApp = s.hdrInApp;
         radarr = s.radarr;
         sonarr = s.sonarr;
         bazarr = s.bazarr;
@@ -89,6 +95,11 @@
   function setTrailers(v: boolean) {
     trailers = v;
     api.setTrailers(v).catch((e) => toast.show(errorText(e)));
+  }
+
+  function setErrorReports(v: boolean) {
+    errorReports = v;
+    api.setErrorReports(v).catch((e) => toast.show(errorText(e)));
   }
 
   function setAutoplay(v: boolean) {
@@ -162,7 +173,9 @@
           onclick={() => setEmbedded(!embedded)}
         ></button>
       </div>
-      <p class="dim small note">HDR videos always open in mpv's own window, which keeps HDR intact.</p>
+      {#if !hdrInApp}
+        <p class="dim small note">On this system, HDR videos open in mpv's own window.</p>
+      {/if}
     {/if}
   </section>
 
@@ -307,6 +320,21 @@
   </section>
   <section>
     <h2>About</h2>
+    {#if errorReportsAvailable}
+      <div class="row">
+        <span>Send error reports</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked={errorReports}
+          aria-label="Send error reports"
+          onclick={() => setErrorReports(!errorReports)}
+        ></button>
+      </div>
+      <p class="dim small note">
+        Errors and crashes are sent to the developer, with server addresses, keys and titles removed.
+      </p>
+    {/if}
     <div class="row">
       <span>Version</span>
       <span>JellyRust {version}</span>
@@ -315,7 +343,7 @@
       {:else if appUpdate.phase === "downloading"}
         <span class="dim small">Downloading… {Math.round(appUpdate.progress * 100)}%</span>
       {:else if appUpdate.phase === "opened"}
-        <span class="dim small">Opened the installer: confirm it, then restart JellyRust.</span>
+        <span class="dim small">Downloaded: finish installing, then restart JellyRust.</span>
       {:else}
         <button onclick={() => checkForUpdate(true)} disabled={appUpdate.phase === "checking"}>
           {appUpdate.phase === "checking" ? "Checking…" : "Check for updates"}

@@ -43,6 +43,9 @@ modules:
   - name: jellyrust
     buildsystem: simple
     build-options:
+      # Keeps function names for reported stack traces.
+      strip: false
+      no-debuginfo: true
       append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin:/run/build/jellyrust/npm/bin
       env:
         CARGO_HOME: /run/build/jellyrust/cargo

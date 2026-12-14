@@ -1,5 +1,5 @@
 // Typed wrappers over Tauri commands. The UI never calls services directly.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./report";
 import type {
   Access,
   AppInfo,
@@ -98,6 +98,7 @@ export const api = {
     invoke<"like" | "dislike" | null>("get_opinion", { mediaType, tmdbId }),
   disliked: () => invoke<string[]>("get_disliked"),
   forgetRequest: (mediaType: string, tmdbId: number) => invoke<void>("forget_request", { mediaType, tmdbId }),
+  setErrorReports: (enabled: boolean) => invoke<void>("set_error_reports", { enabled }),
   setTrailers: (enabled: boolean) => invoke<void>("set_trailers", { enabled }),
   setEmbeddedPlayer: (enabled: boolean) => invoke<void>("set_embedded_player", { enabled }),
   setQuality: (quality: Quality) => invoke<void>("set_quality", { quality }),

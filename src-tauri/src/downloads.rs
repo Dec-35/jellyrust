@@ -59,7 +59,7 @@ async fn edit(state: &AppState, change: impl FnOnce(&mut Requests)) {
     let mut reqs = Requests::load(&state.config_dir, &user);
     change(&mut reqs);
     if let Err(e) = reqs.save(&state.config_dir, &user) {
-        eprintln!("[requests] {e}");
+        log::warn!("{e}");
     }
 }
 
@@ -153,7 +153,7 @@ pub async fn get_downloads(state: State<'_, AppState>, live: Option<bool>) -> Re
         configured = true;
         if live == Some(true) {
             if let Err(e) = client.refresh_queue().await {
-                eprintln!("[downloads] refresh: {e}");
+                log::warn!("refresh: {e}");
             }
         }
         match client.queue().await {
@@ -241,7 +241,7 @@ async fn check_arrivals<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &Ap
                 let states: std::collections::HashMap<i64, String> = list.into_iter().map(|e| (e.id, e.state)).collect();
                 seerr = Some((states, complete));
             }
-            Err(e) => eprintln!("[requests] {e}"),
+            Err(e) => log::warn!("{e}"),
         }
     }
     let client = state.client().await?;
@@ -275,7 +275,7 @@ fn notify<R: tauri::Runtime>(app: &tauri::AppHandle<R>, title: &str, body: Strin
     use tauri_plugin_notification::NotificationExt;
     let res = app.notification().builder().title(title).body(body).show();
     if let Err(e) = res {
-        eprintln!("[requests] notification: {e}");
+        log::warn!("notification: {e}");
     }
 }
 
@@ -288,7 +288,7 @@ pub fn spawn_arrival_watch<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
             let state = app.state::<AppState>();
             if state.client.read().await.is_some() {
                 if let Err(e) = check_arrivals(&app, &state).await {
-                    eprintln!("[requests] {e}");
+                    log::warn!("{e}");
                 }
             }
             tokio::time::sleep(WATCH_EVERY).await;

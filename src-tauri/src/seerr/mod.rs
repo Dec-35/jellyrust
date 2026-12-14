@@ -272,7 +272,7 @@ impl Seerr {
             }
         };
         if let Err(e) = secrets::set_api_key(&self.account, Some(&fresh.0)).await {
-            eprintln!("[seerr] keyring: {e}");
+            log::warn!("keyring: {e}");
         }
         *self.session.write().await = fresh;
         Ok(())
@@ -339,7 +339,7 @@ pub async fn connect(state: &AppState, password: Option<&str>) -> std::result::R
             Ok(s)
         }
         Err(why) => {
-            eprintln!("[seerr] {why:?}");
+            log::warn!("{why:?}");
             slot.failed = Some((Instant::now(), why.clone()));
             Err(why)
         }
@@ -385,7 +385,7 @@ async fn open(state: &AppState, password: Option<&str>) -> std::result::Result<S
                     .map_err(|e| Unavailable::Password(e.to_string()))?,
             };
             if let Err(e) = secrets::set_api_key(&account, Some(&new.0)).await {
-                eprintln!("[seerr] keyring: {e}");
+                log::warn!("keyring: {e}");
             }
             new
         }

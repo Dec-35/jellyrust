@@ -510,7 +510,7 @@ async fn save_delay(state: &AppState, key: &str, seconds: f64) {
         cfg.subtitle_delays.insert(key.to_owned(), seconds);
     }
     if let Err(e) = cfg.save(&state.config_dir) {
-        eprintln!("[playback] saving subtitle delay failed: {e}");
+        log::warn!("saving subtitle delay failed: {e}");
     }
 }
 
@@ -521,7 +521,7 @@ async fn save_audio_language(state: &AppState, key: &str, language: &str) {
     }
     cfg.audio_languages.insert(key.to_owned(), language.to_owned());
     if let Err(e) = cfg.save(&state.config_dir) {
-        eprintln!("[playback] saving audio language failed: {e}");
+        log::warn!("saving audio language failed: {e}");
     }
 }
 
@@ -600,7 +600,7 @@ async fn report<R: Runtime>(
 
     let log = |what: &str, res: Result<()>| {
         if let Err(e) = res {
-            eprintln!("[playback] {what} report failed: {e}");
+            log::warn!("{what} report failed: {e}");
         }
     };
 
@@ -652,8 +652,8 @@ async fn report<R: Runtime>(
                                 markers = markers.or(markers_from_chapters(ch, rt));
                             }
                         }
-                        eprintln!(
-                            "[playback] {}: {markers:?}, next: {:?}",
+                        log::info!(
+                            "{}: {markers:?}, next: {:?}",
                             title_of(&item),
                             next.as_ref().map(title_of)
                         );
@@ -693,7 +693,7 @@ async fn report<R: Runtime>(
                         if loaded && !markers.complete() {
                             if let Some(rt) = runtime {
                                 markers = markers.or(markers_from_chapters(&ch, rt));
-                                eprintln!("[playback] markers with file chapters: {markers:?}");
+                                log::info!("markers with file chapters: {markers:?}");
                             }
                         }
                         file_chapters = Some(ch);
@@ -793,7 +793,7 @@ async fn report<R: Runtime>(
     }
     if load_failed {
         let msg = format!("Couldn't play “{}”: the file can't be read", title_of(&item));
-        eprintln!("[playback] {msg}");
+        log::error!("{msg}");
         let _ = app.emit("playback-error", &msg);
         let _ = state.player.show_message(&msg, 4000).await;
         tokio::time::sleep(Duration::from_secs(4)).await;
@@ -834,7 +834,7 @@ async fn report<R: Runtime>(
             log("mark played", client.set_played(&item.id, true).await);
             match start(app.clone(), n.id.clone(), PlayOptions::default()).await {
                 Ok(()) => continuing = true,
-                Err(e) => eprintln!("[playback] autoplay failed: {e}"),
+                Err(e) => log::error!("autoplay failed: {e}"),
             }
         }
     }

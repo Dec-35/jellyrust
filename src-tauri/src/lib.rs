@@ -12,6 +12,7 @@ mod playback;
 mod requests;
 mod platform;
 mod quality;
+mod report;
 mod player;
 mod secrets;
 mod seerr;
@@ -48,6 +49,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    report::install();
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         // A second launch focuses the existing (possibly hidden) window.
@@ -72,9 +74,12 @@ pub fn run() {
                     let _ = w.set_fullscreen(true);
                 }
             }
+            let config = Config::load(&config_dir);
+            report::start(&app.path().app_cache_dir()?.join("reports"), config.error_reports());
+            tauri::async_runtime::spawn(report::send_queued(http.clone()));
             app.manage(AppState {
                 http,
-                config: Mutex::new(Config::load(&config_dir)),
+                config: Mutex::new(config),
                 config_dir,
                 client: RwLock::new(None),
                 admin: AtomicBool::new(false),
@@ -97,7 +102,7 @@ pub fn run() {
                     trending: Mutex::new(Default::default()),
             });
             if let Err(e) = app.state::<AppState>().trailers.serve() {
-                eprintln!("[trailers] local server: {e}");
+                log::error!("local server: {e}");
             }
             // The TMDB key of earlier versions is no longer used.
             tauri::async_runtime::spawn(async {
@@ -108,7 +113,7 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 // Without it, everything plays in mpv's own window.
                 if let Err(e) = player::embed::install(&w) {
-                    eprintln!("[embed] {e}");
+                    log::error!("{e}");
                 }
             }
             Ok(())
@@ -211,10 +216,15 @@ pub fn run() {
             seerr::commands::cancel_request,
             commands::check_update,
             commands::install_update,
+            commands::set_error_reports,
+            report::report_error,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, _event| {
+            if matches!(_event, tauri::RunEvent::Exit) {
+                report::finish();
+            }
             #[cfg(target_os = "macos")]
             match _event {
                 // Dock icon clicked while hidden to finish playback.

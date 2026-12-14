@@ -62,7 +62,10 @@ pub async fn handle<R: Runtime>(app: &AppHandle<R>, req: Request<Vec<u8>>) -> Re
             }
             ok(bytes, "image/webp")
         }
-        Err(_) => error(StatusCode::NOT_FOUND),
+        Err(e) => {
+            log::warn!("{e}");
+            error(StatusCode::NOT_FOUND)
+        }
     }
 }
 

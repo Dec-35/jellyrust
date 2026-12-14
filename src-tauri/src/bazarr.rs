@@ -269,7 +269,7 @@ async fn refresh(jf: &JellyfinClient, item_id: &str) -> bool {
     match jf.refresh_item(item_id).await {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("[bazarr] Jellyfin refresh: {e}");
+            log::warn!("Jellyfin refresh: {e}");
             false
         }
     }

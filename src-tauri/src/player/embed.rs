@@ -143,7 +143,7 @@ mod macos {
             .with_webview(|w| {
                 // SAFETY: runs on the main thread with the window's WKWebView.
                 if let Err(e) = unsafe { super::macos_gl::setup(w.inner()) } {
-                    eprintln!("[embed] {e}");
+                    log::warn!("{e}");
                 }
             })
             .map_err(|e| AppError::Player(format!("embedded video setup: {e}")))?;
@@ -619,7 +619,7 @@ mod linux {
             match attach_subsurface(view, &mpv) {
                 Ok(true) => return Ok(()),
                 Ok(false) => {}
-                Err(e) => eprintln!("[embed] {e}; drawing in the window"),
+                Err(e) => log::warn!("{e}; drawing in the window"),
             }
             view.area.show();
             view.area.realize();
@@ -699,7 +699,7 @@ mod linux {
             let view = v.as_ref()?;
             let rgba = WidgetExt::screen(&view.window).and_then(|s| s.rgba_visual());
             if rgba.is_none() || view.window.visual() != rgba {
-                eprintln!("[embed] the window isn't see-through: no video subsurface");
+                log::warn!("the window isn't see-through: no video subsurface");
                 return None;
             }
             Some((wl_display()?, wl_surface(&view.window)?))
@@ -708,7 +708,7 @@ mod linux {
         match unsafe { wl::Host::new(display, parent) } {
             Ok(h) => Some(h),
             Err(e) => {
-                eprintln!("[embed] {e}");
+                log::warn!("{e}");
                 None
             }
         }
@@ -841,7 +841,7 @@ mod linux {
             let p = gl.resolve(c"glGetIntegerv");
             // SAFETY: glGetIntegerv has this signature.
             gl.get_integerv = (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, GetIntegerv>(p) });
-            eprintln!("[embed] GL via {} ({kind})", if wayland { "EGL" } else { "GLX" });
+            log::info!("GL via {} ({kind})", if wayland { "EGL" } else { "GLX" });
             gl
         }
 

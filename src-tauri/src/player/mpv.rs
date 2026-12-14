@@ -114,11 +114,11 @@ impl MpvPlayer {
             return;
         }
         if v.get("error").is_some_and(|e| e != "success") {
-            eprintln!("[mpv] {v}");
+            log::warn!("{v}");
         }
         if let Some(ev) = Self::parse_event(v, last_pos) {
             if matches!(ev, PlayerEvent::FileLoaded | PlayerEvent::EndFile { .. }) {
-                eprintln!("[mpv] {ev:?}");
+                log::info!("{ev:?}");
                 *last_pos = f64::NEG_INFINITY;
             }
             let _ = events.send(ev);
@@ -408,7 +408,7 @@ impl Player for MpvPlayer {
                     Ok(s) => s,
                     Err(e) => {
                         // No GL, no libmpv...: mpv's own window still works.
-                        eprintln!("[embed] {e}; using mpv's window");
+                        log::warn!("{e}; using mpv's window");
                         Self::spawn(events, osd).await?
                     }
                 }
