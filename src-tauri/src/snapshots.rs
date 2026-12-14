@@ -46,7 +46,7 @@ impl Snapshots {
         let path = self.path(user, key);
         tauri::async_runtime::spawn_blocking(move || {
             if let Err(e) = write_atomic(&path, &bytes) {
-                eprintln!("[snapshots] {}: {e}", path.display());
+                log::warn!("{}: {e}", path.display());
             }
         });
     }

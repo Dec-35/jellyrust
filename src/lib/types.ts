@@ -171,6 +171,8 @@ export interface NowPlaying {
 export interface Settings {
   autoplayNext: boolean;
   trailers: boolean;
+  errorReports: boolean;
+  errorReportsAvailable: boolean;
   embeddedPlayer: boolean;
   /** This system can draw video inside the window. */
   embeddedAvailable: boolean;

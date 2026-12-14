@@ -1,5 +1,7 @@
 node_modules
 /dist
+# Error-report DSN (see src-tauri/build.rs)
+/.sentry-dsn
 .env
 .env.*
 !.env.example

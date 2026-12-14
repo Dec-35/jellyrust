@@ -26,7 +26,7 @@ pub fn shared_dir(shared: PathBuf, legacy: PathBuf) -> PathBuf {
     match migrate(&legacy, &shared) {
         Ok(()) => shared,
         Err(e) => {
-            eprintln!("[config] couldn't move settings to {}: {e}", shared.display());
+            log::warn!("couldn't move settings to {}: {e}", shared.display());
             legacy
         }
     }
@@ -88,6 +88,8 @@ pub struct Config {
     pub trailers: Option<bool>,
     /// Play inside the app window instead of mpv's own (default on).
     pub embedded_player: Option<bool>,
+    /// Send error reports to the developer (default on).
+    pub error_reports: Option<bool>,
     /// Streaming quality, kept from the player's settings menu.
     pub quality: Option<crate::quality::Quality>,
     pub radarr: crate::arr::ArrConfig,
@@ -127,6 +129,10 @@ impl Config {
         self.embedded_player.unwrap_or(true)
     }
 
+    pub fn error_reports(&self) -> bool {
+        self.error_reports.unwrap_or(true)
+    }
+
     pub fn trailers(&self) -> bool {
         self.trailers.unwrap_or(true)
     }
@@ -140,7 +146,7 @@ impl Config {
         let main = read(Self::path(dir));
         if main.is_none() && Self::path(dir).exists() {
             // Keep the damaged file for inspection instead of overwriting it.
-            eprintln!("[config] {} is unreadable, trying the backup", Self::path(dir).display());
+            log::warn!("{} is unreadable, trying the backup", Self::path(dir).display());
             let _ = std::fs::rename(Self::path(dir), dir.join("config.json.broken"));
         }
         let restored = main.is_none();

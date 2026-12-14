@@ -118,7 +118,7 @@ impl Trailers {
                     self.prune().await;
                     return Ok(Some(p));
                 }
-                Err(e) => eprintln!("[trailers] {item_id}: {e}"),
+                Err(e) => log::warn!("{item_id}: {e}"),
             }
         }
         self.failed.lock().expect("lock").insert(item_id.to_owned());

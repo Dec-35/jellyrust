@@ -60,6 +60,9 @@ pub fn merge_next_up(resume: Vec<BaseItem>, next_up: Vec<BaseItem>, hidden: &[St
 pub struct Settings {
     autoplay_next: bool,
     trailers: bool,
+    error_reports: bool,
+    /// This build has somewhere to send them.
+    error_reports_available: bool,
     /// Setting, and whether this system can do it at all.
     embedded_player: bool,
     embedded_available: bool,
@@ -124,6 +127,8 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         ((none(), none()), BazarrSummary { url: String::new(), has_key: false })
     };
     Ok(Settings {
+        error_reports: state.config.lock().await.error_reports(),
+        error_reports_available: crate::report::available(),
         autoplay_next,
         trailers,
         embedded_player,
@@ -142,6 +147,14 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 pub async fn set_autoplay(state: State<'_, AppState>, enabled: bool) -> Result<()> {
     let mut cfg = state.config.lock().await;
     cfg.autoplay_next = Some(enabled);
+    cfg.save(&state.config_dir)
+}
+
+#[tauri::command]
+pub async fn set_error_reports(state: State<'_, AppState>, enabled: bool) -> Result<()> {
+    crate::report::set_enabled(enabled);
+    let mut cfg = state.config.lock().await;
+    cfg.error_reports = Some(enabled);
     cfg.save(&state.config_dir)
 }
 

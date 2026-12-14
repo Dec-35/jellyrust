@@ -50,6 +50,16 @@ The app is ad-hoc signed, not notarized, so macOS blocks a downloaded copy the f
 
 Settings live in `~/.config/jellyrust/` (macOS: `~/Library/Application Support/jellyrust/`, Windows: `%APPDATA%\jellyrust\`), outside the app, so the Flatpak and dev builds share them and removing the app or its data keeps them. `config.json.bak` is the last good save and is used if `config.json` is lost or damaged. On first launch, settings from the older per-app folder are copied over.
 
+## Error reports
+
+Warnings, errors and panics from the backend, failed commands and uncaught errors from the interface are sent to the maintainer's [Sentry](https://sentry.io) project.
+
+The DSN isn't in the repository. A build takes it from `JELLYRUST_SENTRY_DSN` or from a `.sentry-dsn` file at the root (ignored by git), and release builds get it from the `SENTRY_DSN` repository secret. Without one, as in forks and pull request builds, nothing is sent.
+
+Reports are on by default and can be turned off in Settings → About. Server addresses, keys, emails, file paths and quoted titles are removed first. Reports wait on disk until they can be sent, and the same error is sent at most once an hour.
+
+A crash in native code (libmpv, the graphics driver) is only reported as "didn't exit cleanly" at the next start, without a stack trace.
+
 ## Where things live (Flatpak)
 
 - Image cache: `~/.var/app/fr.akelio.JellyRust/cache/fr.akelio.JellyRust/images/`

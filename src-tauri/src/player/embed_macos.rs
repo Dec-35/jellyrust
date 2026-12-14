@@ -90,7 +90,7 @@ pub unsafe fn setup(web: *mut c_void) -> Result<()> {
         let _ = CGL.set(new_context()?);
     }
     let cgl = *CGL.get().expect("set above");
-    eprintln!("[embed] OpenGL layer, {} bits per component", cgl.depth);
+    log::info!("OpenGL layer, {} bits per component", cgl.depth);
     let layer = new_layer(cgl.depth)?;
     // SAFETY: plain AppKit calls on the main thread with matching types.
     unsafe {
@@ -213,7 +213,7 @@ fn set_hdr(video_hdr: bool) {
         let (trc, prim) = if on { ("pq", "bt.2020") } else { ("auto", "auto") };
         let _ = gl.mpv.set_property("target-trc", &json!(trc));
         let _ = gl.mpv.set_property("target-prim", &json!(prim));
-        eprintln!("[embed] HDR output {}", if on { "on" } else { "off" });
+        log::info!("HDR output {}", if on { "on" } else { "off" });
     });
     draw();
 }

@@ -367,7 +367,7 @@ impl Mpv {
                 // SAFETY: valid handle and C strings.
                 let r = unsafe { (api.set_option_string)(ptr, k.as_ptr(), v.as_ptr()) };
                 if r < 0 {
-                    eprintln!("[libmpv] option {k:?}={v:?}: {}", mpv_error(api, r, "set"));
+                    log::warn!("option {k:?}={v:?}: {}", mpv_error(api, r, "set"));
                 }
             }
         };

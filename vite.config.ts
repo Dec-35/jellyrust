@@ -10,6 +10,8 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     emptyOutDir: true,
+    // Readable stack traces in error reports; the files are local anyway.
+    minify: false,
   },
   server: {
     port: 1420,

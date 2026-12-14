@@ -72,6 +72,15 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "::error::src-tauri/Cargo.toml is not $v"; exit 1; }
           grep -q "\"version\": \"$v\"" src-tauri/tauri.conf.json || { echo "::error::tauri.conf.json is not $v"; exit 1; }
+      # Only releases report errors. Forks have no secret, so theirs don't.
+      - name: Add the error-report DSN
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          [ -n "$SENTRY_DSN" ] || echo "::warning::No SENTRY_DSN secret: this build won't report errors"
+          printf '%s' "$SENTRY_DSN" > .sentry-dsn
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: jellyrust.flatpak
@@ -117,6 +126,15 @@ jobs:
           key: macos-deps-aarch64-${{ hashFiles('packaging/macos/build.sh') }}
       - run: pnpm install --frozen-lockfile
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # Only releases report errors. Forks have no secret, so theirs don't.
+      - name: Add the error-report DSN
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          [ -n "$SENTRY_DSN" ] || echo "::warning::No SENTRY_DSN secret: this build won't report errors"
+          printf '%s' "$SENTRY_DSN" > .sentry-dsn
       - run: packaging/macos/build.sh
       - name: Keychain, mpv control and embedded video tests
         run: |
@@ -124,6 +142,9 @@ jobs:
           JELLYRUST_MPV="$PLAYER/mpv.app/Contents/MacOS/mpv" JELLYRUST_LIBMPV="$PLAYER/lib/libmpv.2.dylib" \
             cargo test --manifest-path src-tauri/Cargo.toml -- --ignored keychain_round_trip drives_real_mpv real_libmpv libmpv_renders_through_opengl
       - name: Smoke test the disk image
+        # CI launching the app isn't a user's error.
+        env:
+          JELLYRUST_SENTRY_DSN: ''
         run: packaging/macos/smoke.sh jellyrust-*-aarch64.dmg smoke
       - uses: actions/upload-artifact@v6
         if: always()
@@ -161,6 +182,15 @@ jobs:
           key: windows-deps-x86_64-${{ hashFiles('packaging/windows/build.ps1') }}
       - run: pnpm install --frozen-lockfile
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # Only releases report errors. Forks have no secret, so theirs don't.
+      - name: Add the error-report DSN
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          [ -n "$SENTRY_DSN" ] || echo "::warning::No SENTRY_DSN secret: this build won't report errors"
+          printf '%s' "$SENTRY_DSN" > .sentry-dsn
       - name: Build the installer
         shell: pwsh
         run: packaging/windows/build.ps1

@@ -90,7 +90,7 @@ impl Dispatch<WpImageDescriptionV1, ()> for State {
         match event {
             E::Ready { .. } | E::Ready2 { .. } => state.described = Some(true),
             E::Failed { msg, .. } => {
-                eprintln!("[embed] image description failed: {msg}");
+                log::warn!("image description failed: {msg}");
                 state.described = Some(false);
             }
             _ => {}
@@ -177,7 +177,7 @@ impl Host {
 
     fn roundtrip(&mut self) {
         if let Err(e) = self.queue.roundtrip(&mut self.state) {
-            eprintln!("[embed] Wayland: {e}");
+            log::warn!("Wayland: {e}");
         }
     }
 }
@@ -249,7 +249,7 @@ impl Video {
         render.set_depth(video.egl.depth);
         video.render = Some(render);
         let _ = host.conn.flush();
-        eprintln!("[embed] video subsurface, {} bits per component", video.egl.depth);
+        log::info!("video subsurface, {} bits per component", video.egl.depth);
         Ok(video)
     }
 
@@ -327,7 +327,7 @@ impl Video {
         // The description applies with the next frame's commit.
         self.surface.commit();
         let _ = host.conn.flush();
-        eprintln!("[embed] HDR output {}", if on { "on" } else { "off" });
+        log::info!("HDR output {}", if on { "on" } else { "off" });
     }
 
     /// Whether the compositor prefers HDR for our surface: PQ, or a target
@@ -348,7 +348,7 @@ impl Video {
         }
         desc.destroy();
         feedback.destroy();
-        eprintln!("[embed] preferred image description: {p:?}");
+        log::info!("preferred image description: {p:?}");
         p.done && (p.pq || (p.reference > 0 && p.target_max > p.reference * 3 / 2))
     }
 

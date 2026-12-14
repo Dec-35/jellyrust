@@ -27,7 +27,7 @@ pub async fn api_key(state: &AppState, account: &str) -> Option<String> {
         return k.clone();
     }
     let key = secrets::get_api_key(account).await.unwrap_or_else(|e| {
-        eprintln!("[keyring] {account}: {e}");
+        log::warn!("{account}: {e}");
         None
     });
     keys.insert(account.to_owned(), key.clone());
@@ -212,7 +212,7 @@ async fn merge_history(state: &AppState, entries: Vec<history::Entry>) -> Result
     .await
     .map_err(|e| AppError::Other(e.to_string()))??;
     if added > 0 {
-        eprintln!("[history] {added} new title(s) for {user}");
+        log::info!("{added} new title(s) for {user}");
         *state.recommendations.lock().await = None;
     }
     Ok(added)
@@ -239,7 +239,7 @@ pub async fn record_watched(state: &AppState, client: &JellyfinClient, item: &cr
         ("Episode", Some(series)) => match client.item(series).await {
             Ok(s) => s.provider_ids.get("Tmdb").map(|t| ("tv", t.clone(), s.name.clone())),
             Err(e) => {
-                eprintln!("[history] series lookup: {e}");
+                log::warn!("series lookup: {e}");
                 None
             }
         },
@@ -250,7 +250,7 @@ pub async fn record_watched(state: &AppState, client: &JellyfinClient, item: &cr
     let Ok(tmdb_id) = tmdb.parse() else { return };
     let entry = history::Entry { media_type: kind.into(), tmdb_id, title, last_watched: history::now() };
     if let Err(e) = merge_history(state, vec![entry]).await {
-        eprintln!("[history] {e}");
+        log::warn!("{e}");
     }
 }
 
@@ -263,7 +263,7 @@ pub fn spawn_history_sync<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
             let state = app.state::<AppState>();
             if state.client.read().await.is_some() {
                 if let Err(e) = sync_history(&state).await {
-                    eprintln!("[history] sync: {e}");
+                    log::warn!("sync: {e}");
                 }
             }
             tokio::time::sleep(Duration::from_secs(30 * 60)).await;
@@ -292,7 +292,7 @@ pub async fn get_recommendations(state: State<'_, AppState>, refresh: bool) -> R
 async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<RecRow>> {
     let Some(seerr) = catalogue(state).await? else { return Ok(vec![]) };
     if let Err(e) = sync_history(&state).await {
-        eprintln!("[history] sync: {e}");
+        log::warn!("sync: {e}");
     }
     let user = user_id_of(&*state.config.lock().await).unwrap_or_default();
     if !refresh {
@@ -342,8 +342,8 @@ async fn recommendations_inner(state: &AppState, refresh: bool) -> Result<Vec<Re
     while let Some(res) = tasks.join_next().await {
         match res {
             Ok((i, Ok(list))) => lists[i] = list,
-            Ok((i, Err(e))) => eprintln!("[recs] {}: {e}", seeds[i].0),
-            Err(e) => eprintln!("[recs] task: {e}"),
+            Ok((_, Err(e))) => log::warn!("{e}"),
+            Err(e) => log::warn!("task: {e}"),
         }
     }
     let seen = |i: &TmdbItem| {
@@ -440,7 +440,7 @@ pub async fn disk_usage(state: State<'_, AppState>) -> Result<Vec<Disk>> {
                     }
                 }
             }
-            Err(e) => eprintln!("[disk] {}: {e}", service.name()),
+            Err(e) => log::warn!("{}: {e}", service.name()),
         }
     }
     Ok(disks)

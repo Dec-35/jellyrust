@@ -1,6 +1,6 @@
 // Instant start: show the last saved copy of a home-screen request (kept by
 // the backend per user) while the real request runs, then replace it.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./report";
 
 export type SnapshotKey = "home" | "views" | "recommendations" | "trending-day" | "trending-week";
 

@@ -72,7 +72,7 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 #[cfg(all(target_os = "linux", not(test)))]
 impl Activity {
     fn begin() -> Self {
-        Self(Self::inhibit().map_err(|e| eprintln!("[keep-awake] {e}")).ok())
+        Self(Self::inhibit().map_err(|e| log::warn!("{e}")).ok())
     }
 
     fn inhibit() -> std::result::Result<(gtk::gio::DBusConnection, String), gtk::glib::Error> {
@@ -116,7 +116,7 @@ impl Drop for Activity {
             2000,
             gio::Cancellable::NONE,
         ) {
-            eprintln!("[keep-awake] {e}");
+            log::warn!("{e}");
         }
     }
 }

@@ -17,6 +17,8 @@
   let defaults: SubtitleStyle | null = null;
   let autoplay = $state(true);
   let trailers = $state(true);
+  let errorReports = $state(true);
+  let errorReportsAvailable = $state(false);
   let embedded = $state(true);
   let embeddedAvailable = $state(false);
   let hdrInApp = $state(true);
@@ -47,6 +49,8 @@
         defaults = s.defaultSubtitleStyle;
         autoplay = s.autoplayNext;
         trailers = s.trailers;
+        errorReports = s.errorReports;
+        errorReportsAvailable = s.errorReportsAvailable;
         embedded = s.embeddedPlayer;
         embeddedAvailable = s.embeddedAvailable;
         hdrInApp = s.hdrInApp;
@@ -91,6 +95,11 @@
   function setTrailers(v: boolean) {
     trailers = v;
     api.setTrailers(v).catch((e) => toast.show(errorText(e)));
+  }
+
+  function setErrorReports(v: boolean) {
+    errorReports = v;
+    api.setErrorReports(v).catch((e) => toast.show(errorText(e)));
   }
 
   function setAutoplay(v: boolean) {
@@ -311,6 +320,21 @@
   </section>
   <section>
     <h2>About</h2>
+    {#if errorReportsAvailable}
+      <div class="row">
+        <span>Send error reports</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked={errorReports}
+          aria-label="Send error reports"
+          onclick={() => setErrorReports(!errorReports)}
+        ></button>
+      </div>
+      <p class="dim small note">
+        Errors and crashes are sent to the developer, with server addresses, keys and titles removed.
+      </p>
+    {/if}
     <div class="row">
       <span>Version</span>
       <span>JellyRust {version}</span>
